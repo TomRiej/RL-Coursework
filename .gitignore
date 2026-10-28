@@ -1,0 +1,62 @@
+# ---------- Python ----------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ---------- Conda / virtual environments ----------
+# Keep environment.yml tracked; ignore any env created inside the project
+# (e.g. `conda create -p ./env`).
+env/
+envs/
+.conda/
+.venv/
+venv/
+conda-meta/
+
+# ---------- Jupyter ----------
+.ipynb_checkpoints/
+.virtual_documents/
+
+# ---------- RL experiment outputs ----------
+runs/
+logs/
+wandb/
+mlruns/
+tensorboard/
+checkpoints/
+models/
+videos/
+outputs/
+results/
+*.pt
+*.pth
+*.ckpt
+*.h5
+*.npz
+*.pkl
+events.out.tfevents.*
+
+# ---------- Data ----------
+data/
+
+# ---------- Secrets ----------
+.env
+*.key
+
+# ---------- Editors / OS ----------
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
