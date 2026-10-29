@@ -22,6 +22,7 @@ envs/
 .venv/
 venv/
 conda-meta/
+pyrightconfig.json
 
 # ---------- Jupyter ----------
 .ipynb_checkpoints/
