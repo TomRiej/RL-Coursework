@@ -1,0 +1,14 @@
+# Frozen environment for reproducing the DBS-Gym paper results.
+# Keep DBS-Gym's pins so accuracy results match the paper.
+name: dbs-repro
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - pip
+  - ipykernel=6.29.5
+  - pip:
+      - -r ../DBS-Gym/requirements_pip.txt
+      - jax[cuda12]==0.5.3  # GPU backend for JAX (adds jax-cuda12-plugin)
+variables:
+  PYTHONPATH: /home/tom/Projects/RL-Coursework/DBS-Gym

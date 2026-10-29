@@ -1,0 +1,15 @@
+# Environment for training/evaluating our own model on DBS-Gym.
+# Core pins come from DBS-Gym so the simulated dynamics match the baselines.
+name: dbs-contrib
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - pip
+  - ipykernel=6.29.5
+  - pip:
+      - -r ../DBS-Gym/requirements_pip.txt
+      # Extra packages for our own work go below.
+      - jax[cuda12]==0.5.3  # GPU backend for JAX (adds jax-cuda12-plugin)
+variables:
+  PYTHONPATH: /home/tom/Projects/RL-Coursework/DBS-Gym
