@@ -19,10 +19,11 @@ def main():
     # Create environment
     env = create_DBS_env(env=ENV, seed=SEED)
 
-    # Time 10000 steps
+    # Time TIMESTEPS steps
     logger.info(f"Start timer and run {TIMESTEPS} steps...")
     start_time = time.time()
     for i in range(TIMESTEPS):
+        # print(f"Step {i}")
         env.step(env.action_space.sample())
     end_time = time.time()
 
