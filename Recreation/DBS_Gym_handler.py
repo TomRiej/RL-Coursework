@@ -28,6 +28,12 @@ def setup_params(seed):
     params_dict_train["rand_seed"] = seed
     params_dict_train["reward_func"] = "bbpow_action"
 
+def get_params_dict(env='env0'):
+    if env == 'env0':
+        return params_dict_train
+    else:
+        raise ValueError(f"Unknown env: {env}")
+
 
 
 def create_DBS_env(env='env0', seed=0, test=False):
