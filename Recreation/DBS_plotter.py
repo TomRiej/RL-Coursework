@@ -4,14 +4,7 @@ logger = logging.getLogger(__name__)
 import numpy as np
 import matplotlib.pyplot as plt
 
-from environment.utils import calc_beta_band_power, units2sec
-
-
-LOG_FILE = "logs/plotter.log"
-
-SEED = 0
-ENV = "env0"
-N_STEPS = 100
+from environment.utils import units2sec
 
 LOW_BETA = (12.5, 21)    # [Hz], band used in the env's reward
 HIGH_BETA = (21, 33.5)   # [Hz]
@@ -19,7 +12,22 @@ PSD_FREQ_RANGE = (1, 50) # [Hz], range shown in PSD plot (skips DC bin)
 
 
 class DBS_Plotter:
+    """
+    Plots the state LFP signal and PSD over time.
+    """
     def __init__(self, s0, psd_dt, figsize=(10, 8)):
+        """
+        Plotting module for DBS state LFP signals and PSD.
+        This slows performance drastically.
+
+        Arguments:
+            s0 : initial state signal
+            psd_dt : time step for PSD calculation (units2sec(env.params_dict['verbose_dt']))
+
+        Usage:
+            plotter = DBS_Plotter(s, psd_dt) # initialise
+            plotter.update(s) # in the loop
+        """
         # set interactive graph on
         plt.ion()
 
@@ -74,13 +82,13 @@ class DBS_Plotter:
         return freq, power
 
     def update(self, s_new):
-        logger.info(s_new)
         if not plt.fignum_exists(self.fig.number):  # stop when the window is closed
             return
 
         self.signal_line.set_ydata(s_new[0])
-        self.psd_line.set_xdata(self._calc_psd(s_new[0])[0])
-        self.psd_line.set_ydata(self._calc_psd(s_new[0])[1])
+        freq, power = self._calc_psd(s_new[0])
+        self.psd_line.set_xdata(freq)
+        self.psd_line.set_ydata(power)
 
 
         # rescale axes to fit the growing signal
@@ -114,9 +122,17 @@ def main():
         s = s2
 
 if __name__ == "__main__":
+    LOG_FILE = "logs/plotter.log"
+
+    SEED = 0
+    ENV = "env0"
+    N_STEPS = 100
+
+
     # Set up logging
     logging.basicConfig(filename=LOG_FILE,
                         level=logging.INFO,
                         format="%(asctime)s - %(levelname)s - %(name)s - %(message)s")
+
 
     main()
