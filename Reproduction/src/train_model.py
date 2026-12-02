@@ -16,8 +16,8 @@ from Utils.tb_dump import format_tb_tables
 logger = logging.getLogger(__name__)
 
 
-def setup_logging(file_name):
-    logging.basicConfig(filename=file_name,
+def setup_logging(path):
+    logging.basicConfig(filename=path,
                         level=logging.INFO,
                         format="%(asctime)s %(levelname)s %(message)s")
 
@@ -95,8 +95,8 @@ def log_training_setup(rl_cfg, env_cfg, model_name):
     logger.info("\tSpatial features:\t\t" + str(env_cfg.spatial_feature))
     logger.info("\tReward function:\t\t" + str(env_cfg.reward_func))
     logger.info("Model params/")
-    logger.info("\tModel name:\t\t\t" + model_name)
-    logger.info("\tNum params:\t\t\t" + "TODO")
+    logger.info("\tModel name:\t\t\t\t" + model_name)
+    logger.info("\tNum params:\t\t\t\t" + "TODO")
     logger.info("\tTotal timesteps:\t\t" + str(rl_cfg.total_timesteps))
     logger.info("--"*30)
 
