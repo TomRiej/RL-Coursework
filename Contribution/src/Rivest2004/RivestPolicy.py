@@ -1,0 +1,221 @@
+import numpy as np
+
+# --------------- Activation functions ---------------
+def sigmoid(a):
+    """f in the paper: logistic sigmoid, output in (0, 1)."""
+    return 1.0 / (1.0 + np.exp(-a))
+
+
+def sigmoid_deriv(a):
+    """f'(a) = f(a) (1 - f(a)). Needed by the e-gradient hidden rule."""
+    s = sigmoid(a)
+    return s * (1.0 - s)
+
+# ----------------- RivestPolicy class -----------------
+class RivestPolicy:
+    """Implements the Rivest policy from Rivest et al. 2004.
+    Naming conventions follow figure 1 in the paper:
+    Args:
+        cfg: (DataClass) rl config
+        rng: (np.random.Generator) seeded random number generator
+        n_inputs: (int) number of input features - derived from observation space
+        n_actions: (int) number of output actions - derived from discretised action space
+    """
+    def __init__(self, cfg, rng, n_inputs, n_actions):
+        self.cfg = cfg
+        self.rng = rng
+
+        # Weights for Cortex
+        self.U = self.rng.standard_normal((cfg.n_hidden, n_inputs))
+        self._normalise_U_rows()
+
+        # Weights for Actor and Critic
+        self.v = np.full((n_inputs+cfg.n_hidden), cfg.critic_init)
+        self.W = np.full((n_actions, n_inputs+cfg.n_hidden), cfg.actor_init)
+
+        self.q_bar = None
+
+    def _normalise_U_rows(self) -> None:
+        """Normalise the rows of U to have unit norm.
+        Features can rotate, but not blow up or shrink."""
+        norms = np.linalg.norm(self.U, axis=1, keepdims=True)
+        self.U /= np.maximum(norms, 1e-12)  # prevent division by zero
+
+    def _update_moving_avg(self, q) -> None:
+        """Update the moving average of q."""
+        if self.q_bar is None:
+            self.q_bar = q
+        else:
+            self.q_bar += self.cfg.inhibition_rate * (q - self.q_bar)
+
+    def forward(self, s_t):
+        """
+        Forward pass through the network structure.
+        state -> inputs -> hidden cortex
+        z is the concatenation of inputs and cortex outputs
+        critic uses z to estimate V(s)
+        actor uses z to choose actions
+
+        """
+        x = s_t             # (2340,) -> (n_inputs,)
+        pre_h = self.U @ x  # (n_hidden, n_inputs) @ (n_inputs,) -> (n_hidden,)
+        h = sigmoid(pre_h)
+        z = np.concatenate([x, h])  # (n_inputs,) + (n_hidden,) -> (n_inputs + n_hidden,)
+
+        return {
+            "V(s)":     self.v @ z, # Technically V(z_t) but z_t is derived from s_t
+            "actions":  self.W @ z,
+            "x":        x,
+            "U@x":      pre_h,
+            "z":        z,
+            "q":        np.mean(h),
+        }
+
+    def td_error(self, v_t, v_tp1, reward):
+        """
+        Compute the TD error for the given state transition and reward:
+        The paper calls this e_t.
+        Episode is never done, therefore no termination condition needed.
+        Args:
+            v_t: V(s_t) - the value of the current state
+            v_tp1: V(s_t+1) - the value of the next state
+            reward: The reward received for transitioning from s_t to s_t+1.
+        Returns:
+            The TD error for the given state transition and reward.
+        """
+        return reward + self.cfg.gamma * v_tp1 - v_t
+
+    def update_critic(self, td_error, z_t, z_tp1):
+        """
+        Update the critic's weights v in place so V(z_t) moves towards the target:
+
+        [Option 1]
+        The paper uses the full "residual" gradient of E = e_t^2 (or in our case, td_error^2)
+        delta_v = critic_lr * td_error * (z_t - gamma * z_tp1)
+        where:
+            delta_v:    The change in the critic's weights
+            critic_lr:  The critic learning rate
+            gamma:      The discount factor
+            td_error:   The TD error for the given state transition and reward
+            z_t:        The current state
+            z_tp1:      The next state
+
+        [Option 2]
+        In the course we learnt semi-gradient TD(0) learning, which is popular in RL literature:
+        delta_v = critic_lr * td_error * z_t
+        Only uses the first term from option 1, treating the next state z_tp1 as a fixed target
+
+        I give the option to choose either, using cfg.critic_gradient.
+        """
+        if self.cfg.critic_gradient == "residual":
+            delta_v = self.cfg.critic_lr * td_error * (z_t - self.cfg.gamma * z_tp1)
+        elif self.cfg.critic_gradient == "semi-gradient":
+            delta_v = self.cfg.critic_lr * td_error * z_t
+        else:
+            raise ValueError(f"Invalid critic gradient: {self.cfg.critic_gradient}")
+
+        self.v += delta_v
+
+    def update_actor(self, td_error, z_t, onehot_action):
+        """
+        Update the actor's weights W in place to reinforce/reduce the action
+        based on the dopamine td_error.
+        delta_W = actor_lr * td_error * z_t * action_taken
+        where:
+            delta_W:        The change in actor weights,
+            actor_lr:       The actor learning rate,
+            td_error:       The TD error for the given state transition and reward,
+            z_t:            The current state,
+            onehot_action:  One-hot encoded action taken at time t,
+        """
+        delta_W = self.cfg.actor_lr * td_error * np.outer(onehot_action, z_t)
+        #         scalar            * scalar   * (n_actions, n_inputs+cfg.n_hidden)
+        self.W += delta_W
+
+    def update_cortex(self, td_error, fwd_t, fwd_tp1):
+        """
+        Update the cortex's weights U in place to minimise td_error^2
+        The paper mentions various methods: Fixed, ICA, and gradient. I implemented only gradient.
+
+        The full gradient is given by 2e_t[gamma v_i f'(u_i x_t+1)x_t+1 - v_i f'(u_i x_t)x_t]
+        The paper drops v_i (treats it as a constant) because it is a value
+        that they deem neurologically infeasible: it is in another part of the brain.
+
+        Negating, adding a lr and dropping v_i leads to
+        delta u_i = cortex_lr * td_error * (f'(u_i x_t)x_t - cortex_gamma * f'(u_i x_t+1)x_t+1)
+        This update would mean neurons with similar inputs have near identical nudges and drift
+        towards the same feature.
+
+        Thus, the paper adds an extra term it calls an inhibitory neuron.
+        This term encourages the cortex neurons to minimise their covariance. (see paper for details)
+        The final update is given by:
+        delta u_i = cortex_lr * td_error * (f'(u_i x_t)x_t - cortex_gamma * f'(u_i x_t+1)x_t+1) + cortex_lr * (q_bar - q_t+1)x_t+1
+
+        I also added an addition to the paper here: the inhibition term only partly accomplishes
+        what the paper wants, but i cannot steer two similar neurons to different directions if
+        the inhibition term is applied to all neurons. scaling each neuron's update by its
+        own sensitivity could help this. TO BE TESTED.
+        """
+        # f'(U @ x_t) = sigmoid_deriv(pre_h) : shape (n_hidden,)
+        # => f'(u_i x_t) = sigmoid_deriv(pre_h) outer product x_t : shape (n_hidden, n_inputs): GOOD
+        f_deriv_t = np.outer(sigmoid_deriv(fwd_t["U@x"]), fwd_t["x"])
+        f_deriv_tp1 = np.outer(sigmoid_deriv(fwd_tp1["U@x"]), fwd_tp1["x"])
+
+        gradient_term = self.cfg.cortex_lr * td_error * (f_deriv_t - self.cfg.cortex_gamma * f_deriv_tp1)
+        #               scalar             * scalar   * (n_hidden, n_inputs) - scalar * (n_hidden, n_inputs)
+        #               scalar             * scalar   * (n_hidden, n_inputs)
+        # => (n_hidden, n_inputs): GOOD
+
+        if self.cfg.inhibition_type == "shared":
+            inhibition_term = self.cfg.cortex_lr * (self.q_bar - fwd_tp1["q"]) * fwd_tp1["x"]
+            #                 scalar             * (scalar     - scalar)       * n_inputs
+            # => (n_inputs,) : not ideal, the same signal is broadcast to all neurons in cortex
+        elif self.cfg.inhibition_type == "independent":
+            inhibition_term = self.cfg.cortex_lr * (self.q_bar - fwd_tp1["q"]) * f_deriv_tp1
+            #                 scalar             * (scalar     - scalar)       * (n_hidden, n_inputs)
+            # => (n_hidden, n_inputs): GOOD
+        else:
+            inhibition_term = 0.0
+            print(f"Unknown inhibition type:{self.cfg.inhibition_type}. Defaulting to 0.0")
+
+        self.U += gradient_term + inhibition_term
+        self._normalise_U_rows()
+
+
+
+    def update(self, r: float, fwd_t: dict, onehot_action: np.ndarray, fwd_tp1: dict) -> float:
+        """
+        Update the policy based on the given state transition and reward.
+        There is no terminal state in DBS-Gym, so termination conditions not used!
+        Args:
+            r (float): reward
+            fwd_t (dict): forward pass output at time t
+            onehot_action (np.ndarray): one-hot encoded action taken at time t
+            fwd_tp1 (dict): forward pass output at time t+1
+        """
+        td_error = self.td_error(fwd_t["V(s)"], fwd_tp1["V(s)"], r)
+        self.update_critic(td_error, fwd_t["z"], fwd_tp1["z"])
+        self.update_actor(td_error, fwd_t["z"], onehot_action)
+        self.update_cortex(td_error, fwd_t, fwd_tp1)
+        self._update_moving_avg(fwd_tp1["q"])
+        return td_error
+
+
+
+
+# if __name__ == "__main__":
+#     from Reproduction.src.train_model import make_train_env
+#     from Reproduction.configs.rl_config import RLConfig
+#
+#     n_inputs = 2340 # should be derived from observation space
+#     n_actions = 5   # should be derived from action space
+#
+#     env, env_cfg = make_train_env(seed=0)
+#     rl_cfg = RLConfig()
+#     rng = np.random.default_rng(0)
+#     policy = RivestPolicy(rl_cfg, rng=rng, n_inputs=n_inputs, n_actions=n_actions)
+#
+#     obs, _ = env.reset()
+#     s2, reward, done, truncated, info = env.step([0])
+#     output = policy.update_cortex(0,0,0,0)
+#     print(output)
