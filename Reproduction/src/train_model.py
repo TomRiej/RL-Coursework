@@ -124,13 +124,21 @@ def main():
     file_name = f"{args.model}_env0_{rl_cfg.total_timesteps}_seed{rl_cfg.seed}_" + time.strftime("%Y%m%d-%H%M%S")
 
     # Setup logging and log starting information
-    setup_logging(rl_cfg.log_dir + "train_" + file_name + ".log")
+    setup_logging(rl_cfg.log_dir + "train/" + file_name + ".log")
     log_training_setup(rl_cfg, env_cfg, args.model)
 
     # Train the model
-    model.learn(total_timesteps=rl_cfg.total_timesteps,
-        tb_log_name=file_name,
-        progress_bar=True)
+    try:
+        model.learn(total_timesteps=rl_cfg.total_timesteps,
+            tb_log_name=file_name,
+            progress_bar=True)
+    except KeyboardInterrupt:
+        logger.info("!!!!! Training interrupted by user. !!!!!")
+        exit(0)
+    except Exception as e:
+        logger.error(f"!!!!! Training failed: {e} !!!!!")
+        raise e
+
 
     # Save the model
     model.save(rl_cfg.model_dir + file_name)
