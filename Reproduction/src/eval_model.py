@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 
 def setup_logging(log_dir, cfg):
-    logging.basicConfig(filename=log_dir + f"eval_{cfg[0]}_env0_{cfg[2]}_" + time.strftime("%Y%m%d-%H%M%S") + ".log",
+    logging.basicConfig(filename=log_dir + f"eval/{cfg[0]}_env0_{cfg[2]}_" + time.strftime("%Y%m%d-%H%M%S") + ".log",
                         level=logging.INFO,
                         format="%(levelname)s %(message)s")
 
@@ -144,7 +144,7 @@ def main():
 
     logger.info(f"\t\t\tBeta-band power (%)\t\tStimulation Energy (%)")
     logger.info(f"DBS-off\t100.0 ± 0.0\t\t\t\t0.0 ± 0.0")
-    logger.info(f"HF-DBS\t\t20.0 ± TODO\t\t\t\t100.0 ± 0.0")
+    logger.info(f"HF-DBS\t\t19.27 ± 1.82\t\t\t\t100.0 ± 0.0")
     logger.info("Result\t\t"+
                 f"{bbpow_mean/baseline_bbpow_mean*100:.2f} ± {bbpow_std/baseline_bbpow_mean*100:.2f}\t\t\t"+
                 f"{true_e_mean/baseline_e_mean*100:.2f} ± {true_e_std/baseline_e_mean*100:.2f}")
