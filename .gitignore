@@ -46,6 +46,7 @@ results/
 *.npz
 *.pkl
 events.out.tfevents.*
+Recreation/
 
 # ---------- Data ----------
 data/
