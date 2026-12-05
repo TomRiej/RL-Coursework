@@ -1,3 +1,4 @@
+import numpy as np
 from dataclasses import dataclass
 
 
@@ -8,7 +9,7 @@ class RLConfig:
     # Directories
     log_dir:            str   = "Reproduction/logs/"
     tb_dir:             str   = "Reproduction/logs/tensorboard/"
-    model_dir:          str   = "Reproduction/models/"
+    model_dir:          str   = "Contribution/models/"
 
     # Training params
     total_timesteps:    int   = 2_400_000
@@ -36,3 +37,4 @@ class RLConfig:
     cortex_gamma:       float = 0.0                     # = 0 for e-gradient(0) in the paper
     inhibition_rate:    float = 0.01                    # Inhibition rate: how sensitive the moving average is to new inputs
     inhibition_type:    str   = "shared"                # shared or independent: Inhibition affects all neurons or independently
+    action_space = np.array([-5.0, -2.5, 0.0, 2.5, 5.0])    # List of possible actions - discretised
