@@ -1,0 +1,40 @@
+import numpy as np
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class RLConfig:
+    seed:               int   = 0
+
+    # Directories
+    log_dir:            str   = "Contribution/logs/"
+    tb_dir:             str   = "Contribution/logs/tensorboard/"
+    model_dir:          str   = "Contribution/models/"
+
+    # Training params
+    total_timesteps:    int   = 2_400_000
+
+    # Evaluation params
+    n_eval_envs:        int   = 5
+    episodes_per_env:   int   = 2
+    paper_eval_seed:    int   = 228                     # The paper uses this seed
+
+    # Baseline params
+    hf_dbs_amplitude:   float = 1.0                     # [-1,1] scaled to dbs action bounds: i.e. 1.0 = 5.0 V
+    dbs_off_bbpow_mean: float = 0.012533075525314654    # DBS-off beta band power mean [units]
+    dbs_off_bbpow_std:  float = 0.0028098064659881823   # DBS-off beta band power std
+    hf_dbs_energy_mean: float = 5555.00                 # HF-DBS stimulation energy mean
+
+    # Rivest Model Parameters
+    n_hidden:           int   = 32
+    gamma:              float = 0.99
+    actor_init:         float = 0.0                     # Initial action weights: not mentioned in the paper but if they're equal all actions start equally likely
+    actor_lr:           float = 0.01                    # Actor learning rate
+    critic_init:        float = 0.0                     # "The initial weights are all equal and non-negative in order to obtain an initial optimist policy" (section 3.1, Rivest et al. 2004)
+    critic_lr:          float = 0.01                    # Critic learning rate
+    critic_gradient:    str   = "residual"              # "residual" or "semi-gradient", the paper uses "residual"
+    cortex_lr:          float = 0.01                    # Cortex learning rate
+    cortex_gamma:       float = 0.0                     # = 0 for e-gradient(0) in the paper
+    inhibition_rate:    float = 0.01                    # Inhibition rate: how sensitive the moving average is to new inputs
+    inhibition_type:    str   = "shared"                # shared or independent: Inhibition affects all neurons or independently
+    action_space = np.array([-5.0, -2.5, 0.0, 2.5, 5.0])    # List of possible actions - discretised
