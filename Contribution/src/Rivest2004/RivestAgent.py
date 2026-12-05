@@ -1,0 +1,141 @@
+import os
+import time
+import numpy as np
+
+from Contribution.src.Rivest2004.RivestPolicy import RivestPolicy
+
+class RivestAgent:
+    def __init__(self, env, cfg, seed=0, tensorboard_log=None,
+                 verbose=1):
+        # Basic setup
+        self.env = env
+        self.cfg = cfg
+        self.seed = seed
+        self.rng = np.random.default_rng(seed)
+
+        # Initialise policy
+        n_inputs = env.observation_space.shape[1]   # TODO: maybe process raw inputs
+        n_actions = len(cfg.action_space)
+        self.policy = RivestPolicy(cfg, self.rng, n_inputs, n_actions)
+        self.action_space = cfg.action_space
+
+        # Agent progress
+        self.n_timesteps = 0
+        self.n_episodes = 0
+
+    def _onehot_to_action(self, one_hot):
+        """Convert a one-hot encoded action to the corresponding action space value.
+        The env expects an iterable of actions, so we wrap the result in a list."""
+        return [np.dot(one_hot, self.action_space)]
+
+    def predict(self, s, **kwargs):
+        """Predict the action to take given the current state following the policy."""
+        fwd = self.policy.forward(s)
+        onehot_action = self.policy.act(fwd)
+        return self._onehot_to_action(onehot_action)
+
+    def learn(self, total_timesteps):
+        num_timesteps = 0
+        start_time = time.time()
+
+        # The first environment reset is seeded.
+        state, _ = self.env.reset(seed=self.seed)
+        episode_return = 0.0
+        episode_length = 0
+        episode_deltas = []
+
+        while num_timesteps < total_timesteps:
+            # 1) Act: Winner takes all
+            fwd = self.policy.forward(state)
+            onehot_action = self.policy.act(fwd)
+            action = self._onehot_to_action(onehot_action)
+
+            # 2) step the environment with chosen action
+            state2, reward, terminated, truncated, info = self.env.step(action)
+            fwd2 = self.policy.forward(state2)
+
+            # 3) learn from r_{t+1} s_t, a_t, s_{t+1},
+            delta = self.policy.update(reward, fwd, onehot_action, fwd2)
+
+            num_timesteps += 1
+            episode_length += 1
+            episode_return += reward
+            episode_deltas.append(delta)
+            done = terminated or truncated
+
+            if done:
+                print(f"train/td_error_sq_mean: {np.mean(np.square(episode_deltas)):.4f}")
+
+                state, _ = self.env.reset()
+                episode_return = 0.0
+                episode_length = 0
+                episode_deltas = []
+
+            # Very important, easy to overlook!
+            else:
+                state = state2
+
+        print(f"Finished learning after {num_timesteps} timesteps")
+
+    def save(self, path):
+        """Save the agent's policy to a .npz file.
+        a .npz file is a compressed numpy file format.
+
+        Only information needed for .predict() is saved:
+        we will only be loading the model for inference, not training.
+
+        As for rng seeds, there are 2 options:
+        [option 1]
+        We could save the rng state if we want the
+        rng stream to be continued from training onwards.
+        [option 2]
+        We save the seed from training, reseed the rng stream with this.
+        => Both methods will give reproducible results. Option 2 is simpler.
+        """
+        # ensure path ends with .npz
+        path = path if path.endswith(".npz") else path + ".npz"
+        # create directory if it doesn't exist
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        # save policy weights & seed
+        model_dict = self.policy.get_weights_dict()
+        model_dict["seed"] = self.seed
+        model_dict["action_space"] = self.cfg.action_space
+        np.savez(path, **model_dict)
+
+    @classmethod
+    def load(cls, path):
+        """Load a saved model from a .npz file.
+        This model should only be used for inference, not training."""
+        # ensure path ends with .npz
+        path = path if path.endswith(".npz") else path + ".npz"
+        # load model weights & seed
+        with np.load(path, allow_pickle=False) as data:
+            U, v, W = data["U"], data["v"], data["W"]
+            seed = data["seed"]
+            action_space = data["action_space"]
+
+        agent = cls.__new__(cls)
+        agent.seed = int(seed)
+        agent.rng = np.random.default_rng(agent.seed)
+        agent.policy = RivestPolicy.load(U, v, W, agent.rng)
+        agent.action_space = action_space
+        return agent
+
+
+
+
+if __name__ == "__main__":
+    from Reproduction.src.train_model import make_train_env
+    from Reproduction.configs.rl_config import RLConfig
+
+    env, cfg = make_train_env(seed=0)
+    rl_cfg = RLConfig()
+    agent = RivestAgent(env, rl_cfg, seed=1)
+
+    agent.learn(total_timesteps=2)
+    agent.save(rl_cfg.model_dir + "test")
+    model = RivestAgent.load(rl_cfg.model_dir + "test.npz")
+    s, _ = env.reset()
+    print(model.predict(s))
+
+    print("done")
