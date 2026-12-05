@@ -48,6 +48,17 @@ class RivestPolicy:
         else:
             self.q_bar += self.cfg.inhibition_rate * (q - self.q_bar)
 
+    def _q_to_onehot(self, q):
+        """Convert Q(s, .) to a one-hot encoded action."""
+        # Get indecies of winners
+        winners = np.flatnonzero(q == q.max())
+        # if there are multiple winners, choose one at random
+        winner = self.rng.choice(winners)
+        # make a one-hot encoded action
+        onehot_action = np.zeros_like(q)
+        onehot_action[winner] = 1
+        return onehot_action
+
     def forward(self, s_t):
         """
         Forward pass through the network structure.
@@ -57,6 +68,11 @@ class RivestPolicy:
         actor uses z to choose actions
 
         """
+        # Ensure s_t is a 1D array
+        s_t = s_t.squeeze()
+        if s_t.ndim != 1:
+            raise ValueError(f"s_t shape: {s_t.shape} is not a 1D array.")
+
         x = s_t             # (2340,) -> (n_inputs,)
         pre_h = self.U @ x  # (n_hidden, n_inputs) @ (n_inputs,) -> (n_hidden,)
         h = sigmoid(pre_h)
@@ -64,12 +80,22 @@ class RivestPolicy:
 
         return {
             "V(s)":     self.v @ z, # Technically V(z_t) but z_t is derived from s_t
-            "actions":  self.W @ z,
+            "Q(s, .)":  self.W @ z,
             "x":        x,
             "U@x":      pre_h,
             "z":        z,
             "q":        np.mean(h),
         }
+
+    def act(self, fwd):
+        """Determines the action to take from the forward pass.
+        Further possible addition adding epsilon-greedy exploration.
+        Args:
+            s_t: The current state.
+        Returns:
+            The action to take in a one-hot encoded format.
+        """
+        return self._q_to_onehot(fwd['Q(s, .)'])
 
     def td_error(self, v_t, v_tp1, reward):
         """
@@ -196,10 +222,39 @@ class RivestPolicy:
         td_error = self.td_error(fwd_t["V(s)"], fwd_tp1["V(s)"], r)
         self.update_critic(td_error, fwd_t["z"], fwd_tp1["z"])
         self.update_actor(td_error, fwd_t["z"], onehot_action)
-        self.update_cortex(td_error, fwd_t, fwd_tp1)
         self._update_moving_avg(fwd_tp1["q"])
+        self.update_cortex(td_error, fwd_t, fwd_tp1)
         return td_error
 
+    def get_weights_dict(self):
+        """Returns a dictionary of the policy weights for .predict() call.
+        Other information is unneeded and ommitted,
+        since i will never use load to train the model further, only evaluate."""
+        return {
+            "U": self.U,
+            "v": self.v,
+            "W": self.W,
+        }
+
+    @classmethod
+    def load(cls, U, v, W, rng):
+        """Loads an inference-only policy from a saved model
+        Skips the __init__ call, as we're only using the policy for inference."""
+        # Check shapes
+        n_hidden, n_inputs = U.shape
+        n_actions = W.shape[0]
+        if v.shape != (n_inputs + n_hidden,):
+            raise ValueError(f"v shape {v.shape} doesn't match U shape {U.shape}")
+        if W.shape != (n_actions, n_inputs + n_hidden):
+            raise ValueError(f"W shape {W.shape} doesn't match U shape {U.shape}")
+
+        # Skip __init__ call
+        policy = cls.__new__(cls)
+        policy.rng = rng
+        policy.U = U
+        policy.v = v
+        policy.W = W
+        return policy
 
 
 
