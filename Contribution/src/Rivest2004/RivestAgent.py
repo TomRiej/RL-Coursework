@@ -2,6 +2,11 @@ import os
 import time
 import numpy as np
 
+from tqdm.rich import tqdm
+import warnings
+from tqdm import TqdmExperimentalWarning
+warnings.filterwarnings("ignore", category=TqdmExperimentalWarning) # Hide a warning
+
 from Contribution.src.Rivest2004.RivestPolicy import RivestPolicy
 
 class RivestAgent:
@@ -34,48 +39,53 @@ class RivestAgent:
         onehot_action = self.policy.act(fwd)
         return self._onehot_to_action(onehot_action)
 
-    def learn(self, total_timesteps):
+    def learn(self, total_timesteps, tb_log_name="", progress_bar=True):
         num_timesteps = 0
         start_time = time.time()
+        pbar = tqdm(total=total_timesteps, disable=not progress_bar)
 
         # The first environment reset is seeded.
         state, _ = self.env.reset(seed=self.seed)
         episode_return = 0.0
         episode_length = 0
         episode_deltas = []
+        try:
+            while num_timesteps < total_timesteps:
+                # 1) Act: Winner takes all
+                fwd = self.policy.forward(state)
+                onehot_action = self.policy.act(fwd)
+                action = self._onehot_to_action(onehot_action)
 
-        while num_timesteps < total_timesteps:
-            # 1) Act: Winner takes all
-            fwd = self.policy.forward(state)
-            onehot_action = self.policy.act(fwd)
-            action = self._onehot_to_action(onehot_action)
+                # 2) step the environment with chosen action
+                state2, reward, terminated, truncated, info = self.env.step(action)
+                fwd2 = self.policy.forward(state2)
 
-            # 2) step the environment with chosen action
-            state2, reward, terminated, truncated, info = self.env.step(action)
-            fwd2 = self.policy.forward(state2)
+                # 3) learn from r_{t+1} s_t, a_t, s_{t+1},
+                delta = self.policy.update(reward, fwd, onehot_action, fwd2)
 
-            # 3) learn from r_{t+1} s_t, a_t, s_{t+1},
-            delta = self.policy.update(reward, fwd, onehot_action, fwd2)
+                num_timesteps += 1
+                pbar.update(1)
+                episode_length += 1
+                episode_return += reward
+                episode_deltas.append(delta)
+                done = terminated or truncated
 
-            num_timesteps += 1
-            episode_length += 1
-            episode_return += reward
-            episode_deltas.append(delta)
-            done = terminated or truncated
+                if done:
+                    print(f"train/td_error_sq_mean: {np.mean(np.square(episode_deltas)):.4f}")
 
-            if done:
-                print(f"train/td_error_sq_mean: {np.mean(np.square(episode_deltas)):.4f}")
+                    state, _ = self.env.reset()
+                    episode_return = 0.0
+                    episode_length = 0
+                    episode_deltas = []
 
-                state, _ = self.env.reset()
-                episode_return = 0.0
-                episode_length = 0
-                episode_deltas = []
+                # Very important, easy to overlook!
+                else:
+                    state = state2
+        except Exception as e:
+            pbar.close()
+            raise e
+        pbar.close()
 
-            # Very important, easy to overlook!
-            else:
-                state = state2
-
-        print(f"Finished learning after {num_timesteps} timesteps")
 
     def save(self, path):
         """Save the agent's policy to a .npz file.
@@ -132,7 +142,7 @@ if __name__ == "__main__":
     rl_cfg = RLConfig()
     agent = RivestAgent(env, rl_cfg, seed=1)
 
-    agent.learn(total_timesteps=2)
+    agent.learn(total_timesteps=500)
     agent.save(rl_cfg.model_dir + "test")
     model = RivestAgent.load(rl_cfg.model_dir + "test.npz")
     s, _ = env.reset()
