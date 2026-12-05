@@ -47,6 +47,7 @@ results/
 *.pkl
 events.out.tfevents.*
 Recreation/
+main.py
 
 # ---------- Data ----------
 data/

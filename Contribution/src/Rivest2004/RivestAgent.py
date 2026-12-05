@@ -1,4 +1,5 @@
 import os
+import csv
 import time
 import numpy as np
 
@@ -27,6 +28,8 @@ class RivestAgent:
         # Agent progress
         self.n_timesteps = 0
         self.n_episodes = 0
+        self.tb_file = None
+        self.writer = None
 
     def _onehot_to_action(self, one_hot):
         """Convert a one-hot encoded action to the corresponding action space value.
@@ -39,10 +42,18 @@ class RivestAgent:
         onehot_action = self.policy.act(fwd)
         return self._onehot_to_action(onehot_action)
 
+    def _setup_tb(self, tb_log_name):
+        log_path = self.cfg.tb_dir + tb_log_name + ".csv"
+        self.tb_file = open(log_path, "w", newline="")
+        self.writer = csv.writer(self.tb_file)
+        self.writer.writerow(["episode", "timestep", "ep_return", "ep_length",
+                             "td_error_sq_mean", "wall_time"])
+
     def learn(self, total_timesteps, tb_log_name="", progress_bar=True):
         num_timesteps = 0
         start_time = time.time()
         pbar = tqdm(total=total_timesteps, disable=not progress_bar)
+        self._setup_tb(tb_log_name)
 
         # The first environment reset is seeded.
         state, _ = self.env.reset(seed=self.seed)
@@ -71,8 +82,13 @@ class RivestAgent:
                 done = terminated or truncated
 
                 if done:
-                    print(f"train/td_error_sq_mean: {np.mean(np.square(episode_deltas)):.4f}")
+                    # save to tb
+                    td_sq_mean = float(np.mean(np.square(episode_deltas)))
+                    self.writer.writerow([self.n_episodes, num_timesteps, float(episode_return),
+                                                     episode_length, td_sq_mean, time.time() - start_time])
+                    self.tb_file.flush()
 
+                    self.n_episodes += 1
                     state, _ = self.env.reset()
                     episode_return = 0.0
                     episode_length = 0
@@ -81,10 +97,9 @@ class RivestAgent:
                 # Very important, easy to overlook!
                 else:
                     state = state2
-        except Exception as e:
+        finally:
             pbar.close()
-            raise e
-        pbar.close()
+            self.tb_file.close()
 
 
     def save(self, path):
