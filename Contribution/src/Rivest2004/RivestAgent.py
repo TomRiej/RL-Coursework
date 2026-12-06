@@ -36,18 +36,32 @@ class RivestAgent:
         The env expects an iterable of actions, so we wrap the result in a list."""
         return [np.dot(one_hot, self.action_space)]
 
+    def _cortex_similarity(self):
+        """Pairwise cosine similarity between cortex neurons (rows of U).
+        Rows are unit-norm, so cos(u_i, u_j) = u_i . u_j."""
+        S = self.policy.U @ self.policy.U.T
+
+        off_diag = S[~np.eye(S.shape[0], dtype=bool)]
+        return {
+            "S": S,
+            "mean_cos": float(off_diag.mean()),
+            "mean_abs_cos": float(np.abs(off_diag).mean()),
+            "max_cos": float(off_diag.max()),
+        }
+
     def predict(self, s, **kwargs):
         """Predict the action to take given the current state following the policy."""
         fwd = self.policy.forward(s)
         onehot_action = self.policy.act(fwd)
-        return self._onehot_to_action(onehot_action)
+        return [self._onehot_to_action(onehot_action)], {}    # eval expects action list, states
 
     def _setup_tb(self, tb_log_name):
         log_path = self.cfg.tb_dir + tb_log_name + ".csv"
         self.tb_file = open(log_path, "w", newline="")
         self.writer = csv.writer(self.tb_file)
         self.writer.writerow(["episode", "timestep", "ep_return", "ep_length",
-                             "td_error_sq_mean", "wall_time"])
+                             "td_err_mean", "td_error_sq_mean", "wall_time",
+                             "mean_cos", "mean_abs_cos", "max_cos"])
 
     def learn(self, total_timesteps, tb_log_name="", progress_bar=True):
         num_timesteps = 0
@@ -60,12 +74,14 @@ class RivestAgent:
         episode_return = 0.0
         episode_length = 0
         episode_deltas = []
+        actions = []
         try:
             while num_timesteps < total_timesteps:
                 # 1) Act: Winner takes all
                 fwd = self.policy.forward(state)
                 onehot_action = self.policy.act(fwd)
                 action = self._onehot_to_action(onehot_action)
+                actions.append(action)
 
                 # 2) step the environment with chosen action
                 state2, reward, terminated, truncated, info = self.env.step(action)
@@ -84,15 +100,23 @@ class RivestAgent:
                 if done:
                     # save to tb
                     td_sq_mean = float(np.mean(np.square(episode_deltas)))
+                    td_mean = float(np.mean(episode_deltas))
+                    cos_sim = self._cortex_similarity()
+
                     self.writer.writerow([self.n_episodes, num_timesteps, float(episode_return),
-                                                     episode_length, td_sq_mean, time.time() - start_time])
+                                                     episode_length, td_mean, td_sq_mean, time.time() - start_time,
+                                                     cos_sim["mean_cos"], cos_sim["mean_abs_cos"], cos_sim["max_cos"]])
                     self.tb_file.flush()
+                    print("Actions:")
+                    for a in self.action_space:
+                        print(f"{a}: {actions.count(a)}")
 
                     self.n_episodes += 1
                     state, _ = self.env.reset()
                     episode_return = 0.0
                     episode_length = 0
                     episode_deltas = []
+                    actions = []
 
                 # Very important, easy to overlook!
                 else:
