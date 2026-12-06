@@ -12,7 +12,7 @@ Configs/            env + RL configs used by train.py
   env_config.py       EnvConfig dataclass + get_env_train_params / get_env_eval_params
   rl_config.py        RLConfig: seeds, dirs, timesteps, eval + baseline numbers, Rivest hyperparams
 Contribution/       our own models
-  environment.yml     dbs-contrib conda env
+  environment.yml     dbs conda env
   src/Rivest2004/     RivestAgent (training loop, save/load) + RivestPolicy (actor/critic/cortex)
 Reproduction/       reproduction of the paper's SAC results (frozen)
   configs/            env + RL configs for the reproduction
@@ -37,8 +37,8 @@ Our local copy has a speed-up in `DBS-Gym/environment/env.py`: one module-level 
 Create the conda environment:
 
 ```bash
-mamba env create -f Contribution/environment.yml   # dbs-contrib
-conda activate dbs-contrib
+mamba env create -f Contribution/environment.yml   # dbs
+conda activate dbs
 ```
 
 It installs DBS-Gym's pinned requirements plus `jax[cuda12]`, and adds `DBS-Gym/` to `PYTHONPATH` so `from environment.env import SpatialKuramoto` works from anywhere. The `PYTHONPATH` in `environment.yml` is an absolute path, so change it if you clone this repo somewhere else.

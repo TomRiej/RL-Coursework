@@ -1,6 +1,6 @@
 # Environment for training/evaluating our own model on DBS-Gym.
 # Core pins come from DBS-Gym so the simulated dynamics match the baselines.
-name: dbs-contrib
+name: dbs
 channels:
   - conda-forge
 dependencies:
