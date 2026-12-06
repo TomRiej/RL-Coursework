@@ -31,7 +31,7 @@ class RLConfig:
     actor_init:         float = 0.0                     # Initial action weights: not mentioned in the paper but if they're equal all actions start equally likely
     actor_lr:           float = 0.01                    # Actor learning rate
     critic_init:        float = 0.0                     # "The initial weights are all equal and non-negative in order to obtain an initial optimist policy" (section 3.1, Rivest et al. 2004)
-    critic_lr:          float = 0.01                    # Critic learning rate
+    critic_lr:          float = 0.0                    # Critic learning rate
     critic_gradient:    str   = "residual"              # "residual" or "semi-gradient", the paper uses "residual"
     cortex_lr:          float = 0.01                    # Cortex learning rate
     cortex_gamma:       float = 0.0                     # = 0 for e-gradient(0) in the paper
