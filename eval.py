@@ -4,13 +4,13 @@ import time
 from dataclasses import asdict
 import numpy as np
 
-# Original paper imports
+# DBS-Gym (Original paper) imports
 from environment.env import SpatialKuramoto
 from aDBS_RL.evaluate_HF_DBS import HFDBS, evaluate_hf_dbs as evaluate_aDBS  # evaluate_hf_dbs is a naming incosistency from the paper, it works for all adbs
 
 # My imports
-from Reproduction.configs.env_config import EnvConfig, get_env_eval_params
-from Reproduction.configs.rl_config import RLConfig
+from Configs.env_config import EnvConfig, get_env_eval_params
+from Configs.rl_config import RLConfig
 # from Utils.eval_progress import ProgressModel
 
 logger = logging.getLogger(__name__)
@@ -68,6 +68,11 @@ def load_model(path, rl_cfg):
         print("Loading SAC model...")
         from stable_baselines3 import SAC
         return SAC.load(path), inferred_cfg
+
+    elif model_name.lower() == "rivest":
+        print("Loading Rivest model...")
+        from Contribution.src.Rivest2004.RivestAgent import RivestAgent
+        return RivestAgent.load(path), inferred_cfg
 
     else:
         raise ValueError(f"Unknown model name: {model_name}")
