@@ -29,6 +29,9 @@ class RivestPolicy:
         self.U = self.rng.standard_normal((cfg.n_hidden, n_inputs))
         self._normalise_U_rows()
 
+        if cfg.cortex_biases:
+            self.b = self.rng.standard_normal(cfg.n_hidden) * self.cfg.cortex_biases_std
+
         # Weights for Actor and Critic
         self.v = np.full((n_inputs+cfg.n_hidden), cfg.critic_init)
         self.W = np.full((n_actions, n_inputs+cfg.n_hidden), cfg.actor_init)
@@ -75,6 +78,10 @@ class RivestPolicy:
 
         x = s_t             # (2340,) -> (n_inputs,)
         pre_h = self.U @ x  # (n_hidden, n_inputs) @ (n_inputs,) -> (n_hidden,)
+
+        if self.cfg.cortex_biases:
+            pre_h += self.b
+
         h = sigmoid(pre_h)
         z = np.concatenate([x, h])  # (n_inputs,) + (n_hidden,) -> (n_inputs + n_hidden,)
 
@@ -191,6 +198,12 @@ class RivestPolicy:
         #               scalar             * scalar   * (n_hidden, n_inputs) - scalar * (n_hidden, n_inputs)
         #               scalar             * scalar   * (n_hidden, n_inputs)
         # => (n_hidden, n_inputs): GOOD
+
+        if self.cfg.cortex_biases:
+            gradient_bias = self.cfg.cortex_lr * td_error * (sigmoid_deriv(fwd_t["U@x"]) - self.cfg.cortex_gamma * sigmoid_deriv(fwd_tp1["U@x"]))
+            #               scalar             * scalar   * (n_hidden,)
+            # => (n_hidden,): GOOD
+            self.b += gradient_bias
 
         if self.cfg.inhibition_type == "shared":
             inhibition_term = self.cfg.cortex_lr * (self.q_bar - fwd_tp1["q"]) * fwd_tp1["x"]
