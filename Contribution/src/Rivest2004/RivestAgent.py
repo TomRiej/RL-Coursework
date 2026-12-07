@@ -120,20 +120,21 @@ class RivestAgent:
                     self.tb_file.flush()
 
                     # write to log
-                    w = 54
+                    w = 27
                     logger.info(f"Episode {self.n_episodes}:")
-                    logger.info(f"time elapsed: {time.time() - start_time:<{w}.2f} seconds")
-                    logger.info(f"Actions: " + "\t".join([f"{a}: {actions.count(a)}" for a in self.action_space]))
-                    logger.info(f"Return: {episode_return:<{w}}")
-                    logger.info(f"TD error mean: {td_mean:<{w}}")
-                    logger.info(f"TD error squared mean: {td_sq_mean:<{w}}")
-                    logger.info(f"Cortex similarity: {cos_sim['mean_cos']:<{w}}")
+                    logger.info(f"{'Time elapsed:':<{w}}{time.time() - start_time:.2f} seconds")
+                    logger.info(f"{'Actions:':<{w}}" + "\t".join([f"{a*5}: {actions.count(a)}" for a in self.action_space]))
+                    logger.info(f"{'Return:':<{w}}{episode_return:.0f}")
+                    logger.info(f"{'TD error mean:':<{w}}{td_mean}")
+                    logger.info(f"{'TD error squared mean:':<{w}}{td_sq_mean}")
+                    logger.info(f"{'Cortex similarity:':<{w}}{cos_sim['mean_cos']:.4f}")
                     if self.cfg.cortex_biases:
-                        logger.info(f"Cortex bias mean: {float(np.mean(self.policy.b)):<{w}}")
-                        logger.info(f"Cortex bias std: {float(np.std(self.policy.b)):<{w}}")
+                        logger.info(f"{'Cortex bias mean:':<{w}}{float(np.mean(self.policy.b)):.4f}")
+                        logger.info(f"{'Cortex bias std:':<{w}}{float(np.std(self.policy.b)):.4f}")
                     if self.cfg.actor_critic_biases:
-                        logger.info(f"Critic bias: {float(self.policy.v[-1]):<{w}}")
-                        logger.info(f"Actor bias: {float(self.policy.W[-1]):<{w}}")
+                        logger.info(f"{'Critic bias:':<{w}}{float(self.policy.v[-1]):.4e}")
+                        logger.info(f"{'Actor bias mean:':<{w}}{float(np.mean(self.policy.W[-1])):.4e}")
+                        logger.info(f"{'Actor bias std:':<{w}}{float(np.std(self.policy.W[-1])):.4e}")
                     if cos_sim["mean_cos"] >= 0.7:
                         logger.warning(f"Cortex features are too similar to each other!")
                     logger.info("--"*30)
