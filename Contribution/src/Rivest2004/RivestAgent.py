@@ -65,7 +65,8 @@ class RivestAgent:
         self.writer = csv.writer(self.tb_file)
         self.writer.writerow(["episode", "timestep", "ep_return", "ep_length",
                              "td_err_mean", "td_error_sq_mean", "wall_time",
-                             "mean_cos", "mean_abs_cos", "max_cos"])
+                             "mean_cos", "mean_abs_cos", "max_cos",
+                             "h_mean", "f_prime"])
 
     def _setup_logging(self, file_name):
         logging.basicConfig(filename=self.cfg.log_dir + "train/" + file_name + ".log",
@@ -85,6 +86,7 @@ class RivestAgent:
         # Episode state
         episode_return = 0.0
         episode_length = 0
+        cum_frac_neurons_saturated = 0.0
         episode_deltas = []
         episode_h = []
         actions = []
@@ -103,6 +105,9 @@ class RivestAgent:
 
                 # 3) learn from r_{t+1} s_t, a_t, s_{t+1},
                 delta = self.policy.update(reward, fwd, onehot_action, fwd2)
+                if np.abs(delta) > 1000:
+                    logger.warning(f"Delta is very high: {delta:.2f} (episode {self.n_episodes}, step {episode_length})")
+                    raise ValueError("Delta is too high: preventing overflow")
 
                 # 4) update episode state for graphing and debugging
                 num_timesteps += 1
@@ -110,7 +115,8 @@ class RivestAgent:
                 episode_return += reward
                 actions.append(action)
                 episode_deltas.append(delta)
-                episode_h.append(fwd['h'])
+                episode_h.append(fwd["h"])
+                cum_frac_neurons_saturated += (np.sum(fwd["h"] > 0.95) + np.sum(fwd["h"] < 0.05)) / len(fwd["h"])
                 pbar.update(1)
 
                 # 5) check if episode is done and calculate metrics
@@ -119,13 +125,15 @@ class RivestAgent:
                     # calculate metrics
                     td_sq_mean = float(np.mean(np.square(episode_deltas)))
                     td_mean = float(np.mean(episode_deltas))
-                    h_mean_per_neuron = np.mean(episode_h, axis=0)
+                    h_mean = float(np.mean(episode_h))
+                    f_prime = h_mean * (1-h_mean)
                     cos_sim = self._cortex_similarity()
 
                     # Write to tensorboard
                     self.writer.writerow([self.n_episodes, num_timesteps, float(episode_return),
                                                      episode_length, td_mean, td_sq_mean, time.time() - start_time,
-                                                     cos_sim["mean_cos"], cos_sim["mean_abs_cos"], cos_sim["max_cos"]])
+                                                     cos_sim["mean_cos"], cos_sim["mean_abs_cos"], cos_sim["max_cos"],
+                                                     h_mean, f_prime])
                     self.tb_file.flush()
 
                     # write to log
@@ -135,8 +143,6 @@ class RivestAgent:
                     logger.info(f"{'Actions:':<{w}}" + "\t".join([f"{a*5}: {actions.count(a)}," for a in self.action_space]))
                     logger.info(f"{'Return:':<{w}}{episode_return:.0f}")
                     logger.info(f"{'TD error mean:':<{w}}{td_mean}")
-                    if td_mean > 1000:
-                        logger.warning(f"TD error mean is very high: {td_mean:.2f}")
                     logger.info(f"{'TD error squared mean:':<{w}}{td_sq_mean}")
                     logger.info(f"{'Cortex similarity:':<{w}}{cos_sim['mean_cos']:.4f}")
                     if cos_sim["mean_cos"] >= 0.7:
@@ -149,9 +155,10 @@ class RivestAgent:
                         logger.info(f"{'Actor bias mean:':<{w}}{float(np.mean(self.policy.W[:, -1])):.4e}")
                         logger.info(f"{'Actor bias std:':<{w}}{float(np.std(self.policy.W[:, -1])):.4e}")
 
-                    logger.info(f"{'mean h':<{w}}{float(np.mean(h_mean_per_neuron)):.4f}")
-                    neurons_saturated = np.sum(h_mean_per_neuron > 0.95) + np.sum(h_mean_per_neuron < 0.05)
-                    logger.info(f"{'fraction saturated':<{w}}{float(neurons_saturated/len(h_mean_per_neuron)):.2f} ({int(neurons_saturated)} of {len(h_mean_per_neuron)} neurons)")
+                    logger.info(f"{'mean h':<{w}}{float(h_mean):.4f}")
+                    logger.info(f"{'fraction saturated':<{w}}{float(cum_frac_neurons_saturated/episode_length):.2f}")
+                    logger.info(f"{'f_prime':<{w}}{float(f_prime):.4f}")
+
                     logger.info("--"*30)
 
 
@@ -160,6 +167,7 @@ class RivestAgent:
                     episode_return = 0.0
                     episode_length = 0
                     episode_deltas = []
+                    episode_h = []
                     actions = []
 
                 # Very important, easy to overlook!
