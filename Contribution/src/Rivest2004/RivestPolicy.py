@@ -184,10 +184,10 @@ class RivestPolicy:
         """
         # f'(U @ x_t) = sigmoid_deriv(pre_h) : shape (n_hidden,)
         # => f'(u_i x_t) = sigmoid_deriv(pre_h) outer product x_t : shape (n_hidden, n_inputs): GOOD
-        f_deriv_t = np.outer(sigmoid_deriv(fwd_t["U@x"]), fwd_t["x"])
-        f_deriv_tp1 = np.outer(sigmoid_deriv(fwd_tp1["U@x"]), fwd_tp1["x"])
+        f_deriv_t_x = np.outer(sigmoid_deriv(fwd_t["U@x"]), fwd_t["x"])
+        f_deriv_tp1_x = np.outer(sigmoid_deriv(fwd_tp1["U@x"]), fwd_tp1["x"])
 
-        gradient_term = self.cfg.cortex_lr * td_error * (f_deriv_t - self.cfg.cortex_gamma * f_deriv_tp1)
+        gradient_term = self.cfg.cortex_lr * td_error * (f_deriv_t_x - self.cfg.cortex_gamma * f_deriv_tp1_x)
         #               scalar             * scalar   * (n_hidden, n_inputs) - scalar * (n_hidden, n_inputs)
         #               scalar             * scalar   * (n_hidden, n_inputs)
         # => (n_hidden, n_inputs): GOOD
@@ -197,7 +197,7 @@ class RivestPolicy:
             #                 scalar             * (scalar     - scalar)       * n_inputs
             # => (n_inputs,) : not ideal, the same signal is broadcast to all neurons in cortex
         elif self.cfg.inhibition_type == "independent":
-            inhibition_term = self.cfg.cortex_lr * (self.q_bar - fwd_tp1["q"]) * f_deriv_tp1
+            inhibition_term = self.cfg.cortex_lr * (self.q_bar - fwd_tp1["q"]) * f_deriv_tp1_x
             #                 scalar             * (scalar     - scalar)       * (n_hidden, n_inputs)
             # => (n_hidden, n_inputs): GOOD
         else:
