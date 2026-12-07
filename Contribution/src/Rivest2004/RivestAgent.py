@@ -151,7 +151,7 @@ class RivestAgent:
 
                     logger.info(f"{'mean h':<{w}}{float(np.mean(h_mean_per_neuron)):.4f}")
                     neurons_saturated = np.sum(h_mean_per_neuron > 0.95) + np.sum(h_mean_per_neuron < 0.05)
-                    logger.info(f"{'fraction saturated':<{w}}{float(neurons_saturated/len(h_mean_per_neuron)):.2f} ({int(neurons_saturated)} / {len(h_mean_per_neuron)} neurons)")
+                    logger.info(f"{'fraction saturated':<{w}}{float(neurons_saturated/len(h_mean_per_neuron)):.2f} ({int(neurons_saturated)} of {len(h_mean_per_neuron)} neurons)")
                     logger.info("--"*30)
 
 
