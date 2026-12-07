@@ -112,9 +112,6 @@ class RivestAgent:
                     td_sq_mean = float(np.mean(np.square(episode_deltas)))
                     td_mean = float(np.mean(episode_deltas))
                     cos_sim = self._cortex_similarity()
-                    if self.cfg.cortex_biases:
-                        bias_mean = float(np.mean(self.policy.b))
-                        bias_std = float(np.std(self.policy.b))
 
                     # Write to tensorboard
                     self.writer.writerow([self.n_episodes, num_timesteps, float(episode_return),
@@ -132,8 +129,11 @@ class RivestAgent:
                     logger.info(f"TD error squared mean: {td_sq_mean:<{w}}")
                     logger.info(f"Cortex similarity: {cos_sim['mean_cos']:<{w}}")
                     if self.cfg.cortex_biases:
-                        logger.info(f"Cortex bias mean: {bias_mean:<{w}}")
-                        logger.info(f"Cortex bias std: {bias_std:<{w}}")
+                        logger.info(f"Cortex bias mean: {float(np.mean(self.policy.b)):<{w}}")
+                        logger.info(f"Cortex bias std: {float(np.std(self.policy.b)):<{w}}")
+                    if self.cfg.actor_critic_biases:
+                        logger.info(f"Critic bias: {float(self.policy.v[-1]):<{w}}")
+                        logger.info(f"Actor bias: {float(self.policy.W[-1]):<{w}}")
                     if cos_sim["mean_cos"] >= 0.7:
                         logger.warning(f"Cortex features are too similar to each other!")
                     logger.info("--"*30)

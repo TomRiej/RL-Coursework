@@ -33,8 +33,10 @@ class RivestPolicy:
             self.b = self.rng.standard_normal(cfg.n_hidden) * self.cfg.cortex_biases_std
 
         # Weights for Actor and Critic
-        self.v = np.full((n_inputs+cfg.n_hidden), cfg.critic_init)
-        self.W = np.full((n_actions, n_inputs+cfg.n_hidden), cfg.actor_init)
+        n_z = n_inputs + cfg.n_hidden
+        n_z += 1 if cfg.actor_critic_biases else 0
+        self.v = np.full((n_z), cfg.critic_init)
+        self.W = np.full((n_actions, n_z), cfg.actor_init)
 
         self.q_bar = None
 
@@ -84,6 +86,9 @@ class RivestPolicy:
 
         h = sigmoid(pre_h)
         z = np.concatenate([x, h])  # (n_inputs,) + (n_hidden,) -> (n_inputs + n_hidden,)
+
+        if self.cfg.actor_critic_biases:
+            z = np.concatenate([z, [1]])
 
         return {
             "V(s)":     self.v @ z, # Technically V(z_t) but z_t is derived from s_t
