@@ -1,14 +1,18 @@
 import os
 import csv
 import time
+import logging
 import numpy as np
 
+# importing progress bar
 from tqdm.rich import tqdm
 import warnings
 from tqdm import TqdmExperimentalWarning
 warnings.filterwarnings("ignore", category=TqdmExperimentalWarning) # Hide a warning
 
 from Contribution.src.Rivest2004.RivestPolicy import RivestPolicy
+
+logger = logging.getLogger(__name__)
 
 class RivestAgent:
     def __init__(self, env, cfg, seed=0, tensorboard_log=None,
@@ -63,11 +67,17 @@ class RivestAgent:
                              "td_err_mean", "td_error_sq_mean", "wall_time",
                              "mean_cos", "mean_abs_cos", "max_cos"])
 
+    def _setup_logging(self, file_name):
+        logging.basicConfig(filename=self.cfg.log_dir + "train/" + file_name + ".log",
+                            level=logging.INFO,
+                            format="%(asctime)s %(levelname)s %(message)s")
+
     def learn(self, total_timesteps, tb_log_name="", progress_bar=True):
         num_timesteps = 0
         start_time = time.time()
         pbar = tqdm(total=total_timesteps, disable=not progress_bar)
         self._setup_tb(tb_log_name)
+        self._setup_logging(tb_log_name)
 
         # The first environment reset is seeded.
         state, _ = self.env.reset(seed=self.seed)
@@ -103,13 +113,27 @@ class RivestAgent:
                     td_mean = float(np.mean(episode_deltas))
                     cos_sim = self._cortex_similarity()
 
+                    # Write to tensorboard
                     self.writer.writerow([self.n_episodes, num_timesteps, float(episode_return),
                                                      episode_length, td_mean, td_sq_mean, time.time() - start_time,
                                                      cos_sim["mean_cos"], cos_sim["mean_abs_cos"], cos_sim["max_cos"]])
                     self.tb_file.flush()
-                    print("Actions:")
-                    for a in self.action_space:
-                        print(f"{a}: {actions.count(a)}")
+
+                    # write to log
+                    w = 54
+                    logger.info(f"Episode {self.n_episodes}:")
+                    logger.info(f"time elapsed: {time.time() - start_time:<{w}.2f} seconds")
+                    logger.info(f"Actions: " + "\t".join([f"{a}: {actions.count(a)}" for a in self.action_space]))
+                    logger.info(f"Return: {episode_return:<{w}}")
+                    logger.info(f"TD error mean: {td_mean:<{w}}")
+                    logger.info(f"TD error squared mean: {td_sq_mean:<{w}}")
+                    logger.info(f"Cortex similarity: {cos_sim['mean_cos']:<{w}}")
+                    if self.cfg.cortex_biases:
+                        logger.info(f"Cortex bias mean:")
+                    if cos_sim["mean_cos"] >= 0.7:
+                        logger.warning(f"Cortex features are too similar to each other!")
+                    logger.info("--"*30)
+
 
                     self.n_episodes += 1
                     state, _ = self.env.reset()
