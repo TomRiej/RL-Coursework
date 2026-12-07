@@ -95,6 +95,7 @@ class RivestPolicy:
             "Q(s, .)":  self.W @ z,
             "x":        x,
             "U@x":      pre_h,
+            "h":        h,
             "z":        z,
             "q":        np.mean(h),
         }
