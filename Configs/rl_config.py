@@ -33,8 +33,18 @@ class RLConfig:
     critic_init:        float = 0.0                     # "The initial weights are all equal and non-negative in order to obtain an initial optimist policy" (section 3.1, Rivest et al. 2004)
     critic_lr:          float = 0.01                    # Critic learning rate
     critic_gradient:    str   = "semi-gradient"              # "residual" or "semi-gradient", the paper uses "residual"
-    cortex_lr:          float = 0.00                    # Cortex learning rate
+    cortex_lr:          float = 0.01                    # Cortex learning rate
     cortex_gamma:       float = 0.0                     # = 0 for e-gradient(0) in the paper
     inhibition_rate:    float = 0.01                    # Inhibition rate: how sensitive the moving average is to new inputs
-    inhibition_type:    str   = "shared"                # shared or independent: Inhibition affects all neurons or independently
-    action_space = np.array([-5.0, -2.5, 0.0, 2.5, 5.0]) / 5.0    # List of possible actions - discretised, should be scaled to [-1, 1]
+    inhibition_type:    str   = "independent"                # shared or independent: Inhibition affects all neurons or independently
+    action_space        = np.array([-5.0, -2.5, 0.0, 2.5, 5.0]) / 5.0  # List of possible actions - discretised, should be scaled to [-1, 1]
+
+    # Keep track of the parameters used in the Rivest et al. 2004 paper (class attribute, not a field)
+    RIVEST_PARAMS = (
+        "n_hidden", "gamma",
+        "actor_init", "actor_lr",
+        "critic_init", "critic_lr", "critic_gradient",
+        "cortex_lr", "cortex_gamma",
+        "inhibition_rate", "inhibition_type",
+        "action_space",
+    )
