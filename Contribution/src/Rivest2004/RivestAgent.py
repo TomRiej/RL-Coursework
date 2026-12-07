@@ -81,17 +81,20 @@ class RivestAgent:
 
         # The first environment reset is seeded.
         state, _ = self.env.reset(seed=self.seed)
+
+        # Episode state
         episode_return = 0.0
         episode_length = 0
         episode_deltas = []
         actions = []
+
+        # Training loop
         try:
             while num_timesteps < total_timesteps:
-                # 1) Act: Winner takes all
+                # 1) act: Winner takes all
                 fwd = self.policy.forward(state)
                 onehot_action = self.policy.act(fwd)
                 action = self._onehot_to_action(onehot_action)
-                actions.append(action)
 
                 # 2) step the environment with chosen action
                 state2, reward, terminated, truncated, info = self.env.step(action)
@@ -100,13 +103,16 @@ class RivestAgent:
                 # 3) learn from r_{t+1} s_t, a_t, s_{t+1},
                 delta = self.policy.update(reward, fwd, onehot_action, fwd2)
 
+                # 4) update episode state for graphing and debugging
                 num_timesteps += 1
-                pbar.update(1)
                 episode_length += 1
                 episode_return += reward
+                actions.append(action)
                 episode_deltas.append(delta)
-                done = terminated or truncated
+                pbar.update(1)
 
+                # 5) check if episode is done and calculate metrics
+                done = terminated or truncated
                 if done:
                     # calculate metrics
                     td_sq_mean = float(np.mean(np.square(episode_deltas)))
@@ -123,11 +129,13 @@ class RivestAgent:
                     w = 27
                     logger.info(f"Episode {self.n_episodes}:")
                     logger.info(f"{'Time elapsed:':<{w}}{time.time() - start_time:.2f} seconds")
-                    logger.info(f"{'Actions:':<{w}}" + "\t".join([f"{a*5}: {actions.count(a)}" for a in self.action_space]))
+                    logger.info(f"{'Actions:':<{w}}" + "\t".join([f"{a*5}: {actions.count(a)}," for a in self.action_space]))
                     logger.info(f"{'Return:':<{w}}{episode_return:.0f}")
                     logger.info(f"{'TD error mean:':<{w}}{td_mean}")
                     logger.info(f"{'TD error squared mean:':<{w}}{td_sq_mean}")
                     logger.info(f"{'Cortex similarity:':<{w}}{cos_sim['mean_cos']:.4f}")
+                    if cos_sim["mean_cos"] >= 0.7:
+                        logger.warning(f"Cortex features are too similar to each other!")
                     if self.cfg.cortex_biases:
                         logger.info(f"{'Cortex bias mean:':<{w}}{float(np.mean(self.policy.b)):.4f}")
                         logger.info(f"{'Cortex bias std:':<{w}}{float(np.std(self.policy.b)):.4f}")
@@ -135,8 +143,8 @@ class RivestAgent:
                         logger.info(f"{'Critic bias:':<{w}}{float(self.policy.v[-1]):.4e}")
                         logger.info(f"{'Actor bias mean:':<{w}}{float(np.mean(self.policy.W[-1])):.4e}")
                         logger.info(f"{'Actor bias std:':<{w}}{float(np.std(self.policy.W[-1])):.4e}")
-                    if cos_sim["mean_cos"] >= 0.7:
-                        logger.warning(f"Cortex features are too similar to each other!")
+                    logger.info(f"{'mean h':<{w}}{float(np.mean(fwd['h'])):.4f}")
+                    logger.info(f"{'fraction saturated':<{w}}{float((np.sum(fwd['h'] > 0.95) + np.sum(fwd['h'] < 0.05))/len(fwd['h']*100)):.2f} %")
                     logger.info("--"*30)
 
 
