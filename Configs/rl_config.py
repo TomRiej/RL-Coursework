@@ -47,14 +47,14 @@ class RLConfig:
     critic_init:        float = 0.0                     # "The initial weights are all equal and non-negative in order to obtain an initial optimist policy" (section 3.1, Rivest et al. 2004)
     critic_lr:          float = 0.01                    # Critic learning rate
     critic_gradient:    str   = "semi-gradient"              # "residual" or "semi-gradient", the paper uses "residual"
-    actor_critic_biases: bool  = False                    # Whether to use biases in the actor and critic networks
+    actor_critic_biases: bool  = True                    # Whether to use biases in the actor and critic networks
 
     # Cortex
-    cortex_lr:          float = 0.01                    # Cortex learning rate
+    cortex_lr:          float = 0.001                    # Cortex learning rate
     cortex_gamma:       float = 0.0                     # = 0 for e-gradient(0) in the paper
     inhibition_rate:    float = 0.01                    # Inhibition rate: how sensitive the moving average is to new inputs
     inhibition_type:    str   = "independent"                # shared or independent: Inhibition affects all neurons or independently
-    cortex_biases:      bool  = False                    # Whether to use biases in the cortex network
+    cortex_biases:      bool  = True                    # Whether to use biases in the cortex network
     cortex_biases_std:  float = 2                    # Standard deviation of cortex biases
 
     # Params to log for rivest model
@@ -65,5 +65,5 @@ class RLConfig:
         "cortex_lr", "cortex_gamma",
         "inhibition_rate", "inhibition_type",
         "action_space",
-        "actor_critic_biases", "cortex_biases",
+        "actor_critic_biases", "cortex_biases", "cortex_biases_std",
     )
