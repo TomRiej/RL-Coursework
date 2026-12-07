@@ -125,15 +125,15 @@ class RivestAgent:
                     # calculate metrics
                     td_sq_mean = float(np.mean(np.square(episode_deltas)))
                     td_mean = float(np.mean(episode_deltas))
-                    h_mean = float(np.mean(episode_h))
-                    f_prime = h_mean * (1-h_mean)
+                    h = np.array(episode_h)
+                    f_prime = np.mean(h * (1-h))
                     cos_sim = self._cortex_similarity()
 
                     # Write to tensorboard
                     self.writer.writerow([self.n_episodes, num_timesteps, float(episode_return),
                                                      episode_length, td_mean, td_sq_mean, time.time() - start_time,
                                                      cos_sim["mean_cos"], cos_sim["mean_abs_cos"], cos_sim["max_cos"],
-                                                     h_mean, f_prime])
+                                                     h.mean(), f_prime])
                     self.tb_file.flush()
 
                     # write to log
@@ -155,7 +155,7 @@ class RivestAgent:
                         logger.info(f"{'Actor bias mean:':<{w}}{float(np.mean(self.policy.W[:, -1])):.4e}")
                         logger.info(f"{'Actor bias std:':<{w}}{float(np.std(self.policy.W[:, -1])):.4e}")
 
-                    logger.info(f"{'mean h':<{w}}{float(h_mean):.4f}")
+                    logger.info(f"{'mean h':<{w}}{float(h.mean()):.4f}")
                     logger.info(f"{'fraction saturated':<{w}}{float(cum_frac_neurons_saturated/episode_length):.2f}")
                     logger.info(f"{'f_prime':<{w}}{float(f_prime):.4f}")
 
@@ -166,6 +166,7 @@ class RivestAgent:
                     state, _ = self.env.reset()
                     episode_return = 0.0
                     episode_length = 0
+                    cum_frac_neurons_saturated = 0.0
                     episode_deltas = []
                     episode_h = []
                     actions = []
