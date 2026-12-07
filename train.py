@@ -92,19 +92,23 @@ def init_model(model_name, rl_cfg, env, device='cuda'):
     return model
 
 def log_training_setup(rl_cfg, env_cfg, model_name):
+    w = 24  # label column width
     logger.info("=="*30)
     logger.info("Env params/")
-    logger.info("\tEnvironment type:\t\t" + "TODO")
-    logger.info("\tEnvironment seed:\t\t" + str(env_cfg.rand_seed))
-    logger.info("\tSteps per episode:\t\t" + str(env_cfg.total_episode_len))
-    logger.info("\tAction range:\t\t\t" + str(env_cfg.dbs_action_bounds))
-    logger.info("\tTemporal drift:\t\t\t" + str(env_cfg.temporal_drift))
-    logger.info("\tSpatial features:\t\t" + str(env_cfg.spatial_feature))
-    logger.info("\tReward function:\t\t" + str(env_cfg.reward_func))
+    logger.info(f"\t{'Environment type:':<{w}}TODO")
+    logger.info(f"\t{'Environment seed:':<{w}}{env_cfg.rand_seed}")
+    logger.info(f"\t{'Steps per episode:':<{w}}{env_cfg.total_episode_len}")
+    logger.info(f"\t{'Action range:':<{w}}{env_cfg.dbs_action_bounds}")
+    logger.info(f"\t{'Temporal drift:':<{w}}{env_cfg.temporal_drift}")
+    logger.info(f"\t{'Spatial features:':<{w}}{env_cfg.spatial_feature}")
+    logger.info(f"\t{'Reward function:':<{w}}{env_cfg.reward_func}")
     logger.info("Model params/")
-    logger.info("\tModel name:\t\t\t\t" + model_name)
-    logger.info("\tNum params:\t\t\t\t" + "TODO")
-    logger.info("\tTotal timesteps:\t\t" + str(rl_cfg.total_timesteps))
+    logger.info(f"\t{'Model name:':<{w}}{model_name}")
+    logger.info(f"\t{'Num params:':<{w}}TODO")
+    logger.info(f"\t{'Total timesteps:':<{w}}{rl_cfg.total_timesteps}")
+    if model_name.lower() == "rivest":
+        for name in rl_cfg.RIVEST_PARAMS:
+            logger.info(f"\t{name + ':':<{w}}{getattr(rl_cfg, name)}")
     logger.info("--"*30)
 
 def log_training_progress(tb_dir):
@@ -140,7 +144,7 @@ def main():
             tb_log_name=file_name,
             progress_bar=True)
     except KeyboardInterrupt:
-        logger.info("!!!!! Training interrupted by user. !!!!!")
+        logger.error("!!!!! Training interrupted by user. !!!!!")
         exit(0)
     except Exception as e:
         logger.error(f"!!!!! Training failed: {e} !!!!!")
