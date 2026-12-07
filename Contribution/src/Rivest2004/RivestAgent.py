@@ -86,6 +86,7 @@ class RivestAgent:
         episode_return = 0.0
         episode_length = 0
         episode_deltas = []
+        episode_h = []
         actions = []
 
         # Training loop
@@ -109,6 +110,7 @@ class RivestAgent:
                 episode_return += reward
                 actions.append(action)
                 episode_deltas.append(delta)
+                episode_h.append(fwd['h'])
                 pbar.update(1)
 
                 # 5) check if episode is done and calculate metrics
@@ -117,6 +119,7 @@ class RivestAgent:
                     # calculate metrics
                     td_sq_mean = float(np.mean(np.square(episode_deltas)))
                     td_mean = float(np.mean(episode_deltas))
+                    h_mean_per_neuron = np.mean(episode_h, axis=0)
                     cos_sim = self._cortex_similarity()
 
                     # Write to tensorboard
@@ -132,6 +135,8 @@ class RivestAgent:
                     logger.info(f"{'Actions:':<{w}}" + "\t".join([f"{a*5}: {actions.count(a)}," for a in self.action_space]))
                     logger.info(f"{'Return:':<{w}}{episode_return:.0f}")
                     logger.info(f"{'TD error mean:':<{w}}{td_mean}")
+                    if td_mean > 1000:
+                        logger.warning(f"TD error mean is very high: {td_mean:.2f}")
                     logger.info(f"{'TD error squared mean:':<{w}}{td_sq_mean}")
                     logger.info(f"{'Cortex similarity:':<{w}}{cos_sim['mean_cos']:.4f}")
                     if cos_sim["mean_cos"] >= 0.7:
@@ -141,10 +146,12 @@ class RivestAgent:
                         logger.info(f"{'Cortex bias std:':<{w}}{float(np.std(self.policy.b)):.4f}")
                     if self.cfg.actor_critic_biases:
                         logger.info(f"{'Critic bias:':<{w}}{float(self.policy.v[-1]):.4e}")
-                        logger.info(f"{'Actor bias mean:':<{w}}{float(np.mean(self.policy.W[-1])):.4e}")
-                        logger.info(f"{'Actor bias std:':<{w}}{float(np.std(self.policy.W[-1])):.4e}")
-                    logger.info(f"{'mean h':<{w}}{float(np.mean(fwd['h'])):.4f}")
-                    logger.info(f"{'fraction saturated':<{w}}{float((np.sum(fwd['h'] > 0.95) + np.sum(fwd['h'] < 0.05))/len(fwd['h']*100)):.2f} %")
+                        logger.info(f"{'Actor bias mean:':<{w}}{float(np.mean(self.policy.W[:, -1])):.4e}")
+                        logger.info(f"{'Actor bias std:':<{w}}{float(np.std(self.policy.W[:, -1])):.4e}")
+
+                    logger.info(f"{'mean h':<{w}}{float(np.mean(h_mean_per_neuron)):.4f}")
+                    neurons_saturated = np.sum(h_mean_per_neuron > 0.95) + np.sum(h_mean_per_neuron < 0.05)
+                    logger.info(f"{'fraction saturated':<{w}}{float(neurons_saturated/len(h_mean_per_neuron)):.2f} ({int(neurons_saturated)} / {len(h_mean_per_neuron)} neurons)")
                     logger.info("--"*30)
 
 
