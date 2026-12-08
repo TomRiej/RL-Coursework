@@ -47,7 +47,7 @@ class BetaEnvelopeWrapper(gym.Wrapper):
         We mimick the way the filter would work in real time: new chunks extend the filter,
         as to have the same time betweeen samples.
         We fill the history buffer with the warmup chunks."""
-        # Chunk size is variable: 17-19 steps, but its negligible for warming up the filters.
+        # Chunk size is variable: 17-19 samples, but its negligible for warming up the filters.
         chunk_size = int((self.cfg.electrode_width + self.cfg.electrode_pause) / self.cfg.verbose_dt)
         i = 0
         while i + chunk_size < len(self.env.theta_record_transient):
@@ -59,8 +59,8 @@ class BetaEnvelopeWrapper(gym.Wrapper):
         """Applie the filters on the new samples to return the envelope.
         1) band-pass filter: Keep only the band of interest (12.5-21 Hz)
         2) Rectification: two choices: y**2 or |y|. Square chosen. In the end doesn't matter as we take the log: factor 2 left over.
-        3) low-pass filter: Removes harmonics
-        4) return log10(max(last value, eps))
+        3) low-pass filter: removes 2f ripple caused by squaring, and additional harmonics if |y| is used.
+        4) return log10 of last envelope value floored to eps
 
         Args:
             new_samples (np.ndarray): The new samples to filter.
@@ -88,7 +88,7 @@ class BetaEnvelopeWrapper(gym.Wrapper):
     def step(self, action):
         """Steps the environment, filters the new samples, and returns the observation, reward, and done flags."""
         _, reward, terminated, truncated, info = self.env.step(action)
-        new = self.env.unwrapped.theta_records
+        new = self.env.theta_records
         self.history.append(self._filter(new))
         return self._obs(), reward, terminated, truncated, info
 
