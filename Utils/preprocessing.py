@@ -37,44 +37,58 @@ class BetaEnvelopeWrapper(gym.Wrapper):
         self._zero_filters()
 
     def _zero_filters(self):
+        """Resets the filter states to zero."""
         self.zi_bp = np.zeros((self.bp.shape[0], 2))
         self.zi_lp = np.zeros((self.lp.shape[0], 2))
 
-    def _warmup_filters(self):
-        y, self.zi_bp = sosfilt(self.bp, self.env.theta_record_transient, zi=self.zi_bp)
-        envelope, self.zi_lp = sosfilt(self.lp, y**2, zi=self.zi_lp)
-        for i in range(-1, -len(envelope)-1, -1):
-            self.history.append(np.log10(max(envelope[i], self.eps)))
-
-        # chunk_size = int((self.cfg.electrode_width + self.cfg.electrode_pause) / self.cfg.verbose_dt)
-        # for i in range(0, len(self.env.theta_record_transient)-chunk_size, chunk_size):
-        #     chunk = self.env.theta_record_transient[i:i+chunk_size]
-        #     self.history.append(self._filter(chunk))
+    def _warmup_and_fill_history(self):
+        """Gets the filters close to steady state response: the transients have already passed during the
+        environment reset. This gives the agent the most accurate envelope for coming steps.
+        We mimick the way the filter would work in real time: new chunks extend the filter,
+        as to have the same time betweeen samples.
+        We fill the history buffer with the warmup chunks."""
+        # Chunk size is variable: 17-19 steps, but its negligible for warming up the filters.
+        chunk_size = int((self.cfg.electrode_width + self.cfg.electrode_pause) / self.cfg.verbose_dt)
+        i = 0
+        while i + chunk_size < len(self.env.theta_record_transient):
+            chunk = self.env.theta_record_transient[i:i+chunk_size]
+            self.history.append(self._filter(chunk))
+            i += chunk_size
 
     def _filter(self, new_samples):
-        # TODO: band-pass (zi=self.zi_bp) -> square -> low-pass (zi=self.zi_lp)
+        """Applie the filters on the new samples to return the envelope.
+        1) band-pass filter: Keep only the band of interest (12.5-21 Hz)
+        2) Rectification: two choices: y**2 or |y|. Square chosen. In the end doesn't matter as we take the log: factor 2 left over.
+        3) low-pass filter: Removes harmonics
+        4) return log10(max(last value, eps))
+
+        Args:
+            new_samples (np.ndarray): The new samples to filter.
+        Returns:
+            float: The log10 of the maximum envelope value, or eps if zero."""
         y, self.zi_bp = sosfilt(self.bp, new_samples, zi=self.zi_bp)
         envelope, self.zi_lp = sosfilt(self.lp, y**2, zi=self.zi_lp)
 
-        # TODO: return log10(max(last value, eps))
         return np.log10(max(envelope[-1], self.eps))
 
     def _obs(self):
-        # TODO: every lag_spacing-th value of history, newest first, float32
+        """Returns the current observation, which is the log10 of the envelope values,
+        every lag_spacing-th value of history, newest first, float32."""
         h = list(self.history)
         return np.array(h[-1::-self.lag_spacing], dtype=np.float32)
 
     def reset(self, **kwargs):
+        """Resets the environment and filters, warms up the filters to remove transients,
+        then returns the initial observation and info."""
         _, info = self.env.reset(**kwargs)
         self._zero_filters()
-        self._warmup_filters()
-        # TODO: zero filter states; warm up on env.unwrapped.theta_record_transient
-        # TODO: fill history so the first obs has all n_lags values
+        self._warmup_and_fill_history()
         return self._obs(), info
 
     def step(self, action):
+        """Steps the environment, filters the new samples, and returns the observation, reward, and done flags."""
         _, reward, terminated, truncated, info = self.env.step(action)
-        new = None  # TODO: env.unwrapped.theta_records (17-19 new samples, not the window)
+        new = self.env.unwrapped.theta_records
         self.history.append(self._filter(new))
         return self._obs(), reward, terminated, truncated, info
 
@@ -85,4 +99,7 @@ if __name__ == "__main__":
     seed = 0
     env, env_cfg = make_train_env(seed)
     env = BetaEnvelopeWrapper(env, env_cfg)
-    env.reset()
+    s, info = env.reset()
+    print(s)
+    s2, _, _, _, _ = env.step([1])
+    print(s2)
