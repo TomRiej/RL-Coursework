@@ -1,4 +1,3 @@
-from jax._src.named_sharding import preprocess
 import numpy as np
 from dataclasses import dataclass
 
@@ -18,7 +17,7 @@ class RLConfig:
     # Training params
     # ----------------------------------------------------------------------
     total_timesteps:    int   = 2_400_000
-    preprocess:         str   = "beta_envelope"
+    encoder:            str   = "beta_envelope"
 
     # ----------------------------------------------------------------------
     # Evaluation params
