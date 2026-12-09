@@ -24,7 +24,12 @@ class RivestAgent:
         self.rng = np.random.default_rng(seed)
 
         # Initialise policy
-        n_inputs = env.observation_space.shape[1]   # TODO: maybe process raw inputs
+        if cfg.encoder == "beta_envelope":
+            # beta envelope has shape (n_inputs,)
+            n_inputs = env.observation_space.shape[0]
+        else:
+            # raw inputs have shape (1, n_inputs)
+            n_inputs = env.observation_space.shape[1]   # TODO: maybe process raw inputs
         n_actions = len(cfg.action_space)
         self.policy = RivestPolicy(cfg, self.rng, n_inputs, n_actions)
         self.action_space = cfg.action_space
