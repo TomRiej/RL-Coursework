@@ -39,11 +39,16 @@ def get_rl_config(args) -> RLConfig:
     """
     return RLConfig()
 
-def make_eval_envs(n, seed) -> tuple[list[SpatialKuramoto], list[EnvConfig]]:
+def make_eval_envs(n, seed, encoder="") -> tuple[list[SpatialKuramoto], list[EnvConfig]]:
     np.random.seed(seed)
 
     env_cfgs = get_env_eval_params(n)
     envs = [SpatialKuramoto(asdict(cfg)) for cfg in env_cfgs]
+    if encoder == "beta_envelope":
+        print("Applying beta envelope encoder...")
+
+        from Utils.encoders import BetaEnvelopeEncoder
+        envs = [BetaEnvelopeEncoder(env, cfg) for env, cfg in zip(envs, env_cfgs)]
     return envs, env_cfgs
 
 def load_model(path, rl_cfg):
@@ -78,20 +83,21 @@ def load_model(path, rl_cfg):
         raise ValueError(f"Unknown model name: {model_name}")
 
 def log_eval_setup(rl_cfg, env_cfg, path, cfg):
+    w = 24
     logger.info("=="*30)
-    logger.info("Environment type:\t\t" + "TODO")
-    logger.info("N evaluation envs:\t\t" + str(rl_cfg.n_eval_envs))
-    logger.info("Episodes per env:\t\t" + str(rl_cfg.episodes_per_env))
-    logger.info("Steps per episode:\t\t" + str(env_cfg.total_episode_len))
-    logger.info("Action range:\t\t\t" + str(env_cfg.dbs_action_bounds))
-    logger.info("Temporal drift:\t\t" + str(env_cfg.temporal_drift))
-    logger.info("Spatial features:\t\t" + str(env_cfg.spatial_feature))
+    logger.info(f"{'Environment type:':<{w}}TODO")
+    logger.info(f"{'N evaluation envs:':<{w}}{rl_cfg.n_eval_envs}")
+    logger.info(f"{'Episodes per env:':<{w}}{rl_cfg.episodes_per_env}")
+    logger.info(f"{'Steps per episode:':<{w}}{env_cfg.total_episode_len}")
+    logger.info(f"{'Action range:':<{w}}{env_cfg.dbs_action_bounds}")
+    logger.info(f"{'Temporal drift:':<{w}}{env_cfg.temporal_drift}")
+    logger.info(f"{'Spatial features:':<{w}}{env_cfg.spatial_feature}")
     logger.info("--"*30)
     logger.info("Inferred model parameters from path:")
     logger.info(str(path))
-    logger.info("Model name:\t\t\t" + str(cfg[0]))
+    logger.info(f"{'Model name:':<{w}}{str(cfg[0])}")
     # logger.info("env type:\t" + str(cfg[1]))
-    logger.info("Total training timesteps:\t" + str(cfg[2]))
+    logger.info(f"{'Total training timesteps:':<{w}}{str(cfg[2])}")
     logger.info("--"*30)
 
 
@@ -103,7 +109,8 @@ def main():
     # Initialize evaluation environments
     eval_envs, env_cfgs = make_eval_envs(
         rl_cfg.n_eval_envs,
-        rl_cfg.paper_eval_seed)
+        rl_cfg.paper_eval_seed,
+        encoder=rl_cfg.encoder)
     env_cfg = env_cfgs[0]
 
     # Load the model
@@ -114,45 +121,53 @@ def main():
     log_eval_setup(rl_cfg, env_cfg, args.path, inferred_cfg)
 
     # Evaluating the model
-    start_time = time.time()
-    bbpow_mean, bbpow_std, e_mean, e_std = evaluate_aDBS(
+    try:
+        start_time = time.time()
+        bbpow_mean, bbpow_std, e_mean, e_std = evaluate_aDBS(
             model,
             eval_envs,
             rl_cfg.episodes_per_env)
 
-    # THIS COMMENTED BLOCK IS EVALUATION WITH PROGRESS BAR FOR LONGER EVALUATIONS
-    # progress_model = ProgressModel(model, eval_envs, rl_cfg.episodes_per_env)
-    # try:
-    #     bbpow_mean, bbpow_std, e_mean, e_std = evaluate_aDBS(
-    #         progress_model,
-    #         eval_envs,
-    #         rl_cfg.episodes_per_env)
-    # finally:
-    #     progress_model.close()
+        # THIS COMMENTED BLOCK IS EVALUATION WITH PROGRESS BAR FOR LONGER EVALUATIONS
+        # progress_model = ProgressModel(model, eval_envs, rl_cfg.episodes_per_env)
+        # try:
+        #     bbpow_mean, bbpow_std, e_mean, e_std = evaluate_aDBS(
+        #         progress_model,
+        #         eval_envs,
+        #         rl_cfg.episodes_per_env)
+        # finally:
+        #     progress_model.close()
 
-    end_time = time.time()
-
-    logger.info(f"Eval Time taken:\t\t\t{end_time - start_time:.2f} seconds")
-    logger.info(f"Beta Band power mean:\t\t{bbpow_mean:.6f}")
-    logger.info(f"Beta Band power std:\t\t{bbpow_std:.6f}")
+        end_time = time.time()
+    except KeyboardInterrupt:
+        logger.error("!!!!! Evaluation interrupted by user !!!!!")
+        exit(0)
+    except Exception as e:
+        logger.error(f"!!!!! Evaluation failed: {e} !!!!!")
+        raise e
+    w=24
+    logger.info(f"{'Eval Time taken:':<{w}}{end_time - start_time:.2f} seconds")
+    logger.info(f"{'Beta Band power mean:':<{w}}{bbpow_mean:.6f}")
+    logger.info(f"{'Beta Band power std:':<{w}}{bbpow_std:.6f}")
 
     # Calculate true energy mean and std
     true_e_mean = e_mean * env_cfg.dbs_action_bounds[1] / rl_cfg.episodes_per_env
     true_e_std = e_std * env_cfg.dbs_action_bounds[1] / rl_cfg.episodes_per_env
-    logger.info(f"Stimulation Energy mean:\t{true_e_mean:.2f}")
-    logger.info(f"Stimulation Energy std:\t{true_e_std:.2f}")
+    logger.info(f"{'Stimulation Energy mean:':<{w}}{true_e_mean:.2f}")
+    logger.info(f"{'Stimulation Energy std:':<{w}}{true_e_std:.2f}")
     logger.info("--"*30)
 
     # Compare to DBS-off and HF-DBS baseline
     baseline_bbpow_mean = rl_cfg.dbs_off_bbpow_mean
     baseline_e_mean = rl_cfg.hf_dbs_energy_mean
 
-    logger.info(f"\t\t\tBeta-band power (%)\t\tStimulation Energy (%)")
-    logger.info(f"DBS-off\t100.0 ± 0.0\t\t\t\t0.0 ± 0.0")
-    logger.info(f"HF-DBS\t\t19.27 ± 1.82\t\t\t\t100.0 ± 0.0")
-    logger.info("Result\t\t"+
-                f"{bbpow_mean/baseline_bbpow_mean*100:.2f} ± {bbpow_std/baseline_bbpow_mean*100:.2f}\t\t\t"+
-                f"{true_e_mean/baseline_e_mean*100:.2f} ± {true_e_std/baseline_e_mean*100:.2f}")
+    w=22
+    logger.info(f"{'':<{16}}{'Beta-band power (%)':<{w}}{'Stimulation Energy (%)':<{w}}")
+    logger.info(f"{'DBS-off':<{16}}{'100.0 ± 0.0':<{w}}{'0.0 ± 0.0':<{w}}")
+    logger.info(f"{'HF-DBS':<{16}}{'19.27 ± 1.82':<{w}}{'100.0 ± 0.0':<{w}}")
+    logger.info(f"{'Result':<{w}}"+
+                f"{f'{bbpow_mean/baseline_bbpow_mean*100:.2f} ± {bbpow_std/baseline_bbpow_mean*100:.2f}':<{w}}"+
+                f"{f'{true_e_mean/baseline_e_mean*100:.2f} ± {true_e_std/baseline_e_mean*100:.2f}':<{w}}")
     logger.info("=="*30)
 
 
