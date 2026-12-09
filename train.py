@@ -44,7 +44,7 @@ def get_rl_config(args) -> RLConfig:
     overrides = {"seed": args.seed, "total_timesteps": args.total_timesteps}
     return RLConfig(**{k: v for k, v in overrides.items() if v is not None})
 
-def make_train_env(seed) -> tuple[SpatialKuramoto, EnvConfig]:
+def make_train_env(seed, reward_fn="my_bbpow_th") -> tuple[SpatialKuramoto, EnvConfig]:
     """
     Creates a DBS-Gym environment for training for the given seed.
     Args:
@@ -54,7 +54,7 @@ def make_train_env(seed) -> tuple[SpatialKuramoto, EnvConfig]:
         env_cfg (EnvConfig): Environment parameters.
     """
     np.random.seed(seed)
-    env_cfg = get_env_train_params(seed=seed)
+    env_cfg = get_env_train_params(seed=seed, reward_func=reward_fn)
     env = SpatialKuramoto(asdict(env_cfg))
     return env, env_cfg
 
@@ -130,7 +130,8 @@ def main():
     rl_cfg = get_rl_config(args)
 
     # Initialize environment
-    env, env_cfg = make_train_env(rl_cfg.seed)  # RL seed is leading -> sets Env seed
+    env, env_cfg = make_train_env(rl_cfg.seed,                  # RL seed is leading -> sets Env seed
+                                  reward_fn=rl_cfg.reward_fn)   # reward function from config
     if rl_cfg.encoder == "beta_envelope":
         from Utils.encoders import BetaEnvelopeEncoder
         env = BetaEnvelopeEncoder(env, env_cfg)

@@ -18,8 +18,20 @@ class EnvConfig:
     The environment expects a dict: pass `dataclasses.asdict(cfg)` to it.
     List fields use default() so every instance gets its own copy.
     """
-    # Setup parameters
+    # ----------------------------------------------------------------------
+    # My Modifications
+    # ----------------------------------------------------------------------
     rand_seed:                 int | None = None                  # setup in get_env_*_params
+    bbpow_mean:                float      = 0.003105
+    bbpow_threshold:           float      = 0.5 * bbpow_mean
+    beta_band:                 list       = default([12.5, 21])
+    reward_weights:            list       = default([8_000, 1])
+
+
+    # ----------------------------------------------------------------------
+    # Unchanged
+    # ----------------------------------------------------------------------
+
     verbose:                   int        = 1                     # what is 1 what is 0?
 
     # Environment parameters (Unchanged)
@@ -73,13 +85,13 @@ class EnvConfig:
     temporal_drift:            bool       = False
     random_freq_update:        bool       = True
     save_events:               bool       = False                 # to save times of temporal drift
-    electrode_drift_freq:      int        = 0
-    plasticity_drift_freq:     int        = 0
-    plasticity_percent:        float      = 0                     # [%]
-    reset_plasticity_episode:  int        = 0
+    electrode_drift_freq:      int        = 7
+    plasticity_drift_freq:     int        = 1
+    plasticity_percent:        float      = 2                     # [%]
+    reset_plasticity_episode:  int        = 7
 
-    encapsulation_drift_freq:  int        = 0
-    encapsulation_percent:     float      = 0                     # [%]
+    encapsulation_drift_freq:  int        = 5
+    encapsulation_percent:     float      = 2                     # [%]
     mov_modulation_drift_freq: int        = 0
 
     # Spatial features parameters   TODO: test which envs are relevant
