@@ -1,3 +1,4 @@
+from jax._src.named_sharding import preprocess
 import numpy as np
 from dataclasses import dataclass
 
@@ -17,6 +18,7 @@ class RLConfig:
     # Training params
     # ----------------------------------------------------------------------
     total_timesteps:    int   = 2_400_000
+    preprocess:         str   = "beta_envelope"
 
     # ----------------------------------------------------------------------
     # Evaluation params
@@ -54,7 +56,7 @@ class RLConfig:
     cortex_gamma:       float = 0.0                     # = 0 for e-gradient(0) in the paper
     inhibition_rate:    float = 0.01                    # Inhibition rate: how sensitive the moving average is to new inputs
     inhibition_type:    str   = "independent"                # shared or independent: Inhibition affects all neurons or independently
-    cortex_biases:      bool  = True                    # Whether to use biases in the cortex network
+    cortex_biases:      bool  = False                    # Whether to use biases in the cortex network
     cortex_biases_std:  float = 2                    # Standard deviation of cortex biases
 
     # Params to log for rivest model

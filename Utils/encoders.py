@@ -7,7 +7,7 @@ from environment.utils import units2sec
 
 
 
-class BetaEnvelopeWrapper(gym.Wrapper):
+class BetaEnvelopeEncoder(gym.Wrapper):
     """Replace DBS-Gym's raw LFP window with a short history of the causal
         log beta-power envelope. Used identically for SAC and the Rivest agent.
 
@@ -125,7 +125,7 @@ if __name__ == "__main__":
 
     seed = 0
     env, env_cfg = make_train_env(seed)
-    env = BetaEnvelopeWrapper(env, env_cfg)
+    env = BetaEnvelopeEncoder(env, env_cfg)
     s, info = env.reset()
     print(s)
     s2, _, _, _, _ = env.step([1])
