@@ -18,6 +18,7 @@ class RLConfig:
     # ----------------------------------------------------------------------
     total_timesteps:    int   = 2_400_000
     encoder:            str   = "beta_envelope"
+    reward_fn:          str   = "my_bbpow_th"   # bbpow_action or temp_const_action or bbpow_threth_action or my_bbpow_th
 
     # ----------------------------------------------------------------------
     # Evaluation params
