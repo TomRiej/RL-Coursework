@@ -8,10 +8,37 @@ from environment.utils import units2sec
 
 
 class BetaEnvelopeWrapper(gym.Wrapper):
-    """
-    Wraps a gym environment to add a beta envelope filter to the observations.
-    Uses a causal filter.
-    """
+    """Replace DBS-Gym's raw LFP window with a short history of the causal
+        log beta-power envelope. Used identically for SAC and the Rivest agent.
+
+        Why: the raw window (2,340 samples) is odd in the signal (x and -x look
+        different), but beta power is even, so a linear/sigmoid agent cannot read
+        beta level from it directly. The envelope removes sign and phase, and
+        shrinks the input from 2,340 to n_lags values (fewer MACs per decision).
+
+        Pipeline, per env step (~18 new LFP samples, ~9 ms at fs = 2 kHz):
+            1. Band-pass (Butterworth, `band`, default 12.5-21 Hz = the reward's
+               low-beta band) keeps only beta.
+            2. Square (y**2) turns the oscillation into power: a slow envelope
+               plus a ripple at twice the beta frequency.
+            3. Low-pass (`lp_cutoff`, default 5 Hz) removes that ripple.
+            4. log10 of the last output (floored at `eps`) is appended to a
+               history buffer: one value per step.
+        Both filters are causal (`sosfilt`) and keep their state (`zi`) between
+        steps, so each value uses only past samples and has no window-edge
+        error. The price is a fixed delay (~50-90 ms for the default settings).
+
+        Observation: `n_lags` values taken every `lag_spacing` steps from the
+        history, newest first (default 13 lags x 10 steps = the last ~1.05 s,
+        close to the 1.17 s raw window the reward is computed on).
+
+        Reset: the filters are zeroed, then run over the env's DBS-off transient
+        in step-sized chunks. This settles the filters and fills the history,
+        so the first observation is already complete.
+
+        Assumes the wrapper sits directly on SpatialKuramoto (it reads
+        `theta_record_transient` after reset and `theta_records` after step).
+        """
     def __init__(self, env, cfg, band=(12.5, 21), bp_order=1,
                  lp_cutoff=5.0, lp_order=1, n_lags=13, lag_spacing=10, eps=1e-12):
         super().__init__(env)
