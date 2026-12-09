@@ -102,6 +102,10 @@ def log_training_setup(rl_cfg, env_cfg, model_name):
     logger.info(f"\t{'Temporal drift:':<{w}}{env_cfg.temporal_drift}")
     logger.info(f"\t{'Spatial features:':<{w}}{env_cfg.spatial_feature}")
     logger.info(f"\t{'Reward function:':<{w}}{env_cfg.reward_func}")
+    if rl_cfg.preprocess == "beta_envelope":
+        logger.info(f"\t{'Preprocess method:':<{w}}{rl_cfg.preprocess}")
+    else:
+        logger.info(f"\t{'Preprocess method:':<{w}}{rl_cfg.preprocess}: Unknown (defaulting to none)")
     logger.info("Model params/")
     logger.info(f"\t{'Model name:':<{w}}{model_name}")
     logger.info(f"\t{'Num params:':<{w}}TODO")
@@ -127,6 +131,9 @@ def main():
 
     # Initialize environment
     env, env_cfg = make_train_env(rl_cfg.seed)  # RL seed is leading -> sets Env seed
+    if rl_cfg.preprocess == "beta_envelope":
+        from Utils.preprocessing import BetaEnvelopeWrapper
+        env = BetaEnvelopeWrapper(env, env_cfg)
 
     # Initialize the model
     model = init_model(args.model, rl_cfg, env)
