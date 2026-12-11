@@ -11,6 +11,7 @@ from environment.env import SpatialKuramoto
 from Configs.env_config import EnvConfig, get_env_train_params
 from Configs.rl_config import RLConfig
 from Utils.tb_dump import format_tb_tables
+from Utils.agent_plotter import RivestPlotter
 
 
 logger = logging.getLogger(__name__)
@@ -166,6 +167,10 @@ def main():
     # SAC uses a tensorboard, so we log training progress from this.
     if args.model.lower() == "sac":
         log_training_progress(model.logger.get_dir()) # sometimes model appends extra chars to prevent duplicates, get the actual dir
+
+    # Plot the training progress
+    plotter = RivestPlotter(rl_cfg.tb_dir + file_name + ".csv")
+    plotter.training_curves()
 
 
 
