@@ -43,6 +43,8 @@ class BetaEnvelopeEncoder(gym.Wrapper):
                  lp_cutoff=5.0, lp_order=1, n_lags=13, lag_spacing=10, eps=1e-12):
         super().__init__(env)
         self.cfg = cfg
+        self.envelope_mean = -2.648298424561334
+        self.envelope_std = 0.3602809399956055
 
         # init filters
         fs = 1 / units2sec(cfg.verbose_dt)
@@ -98,11 +100,15 @@ class BetaEnvelopeEncoder(gym.Wrapper):
 
         return np.log10(max(envelope[-1], self.eps))
 
+    def _normalise(self, x):
+        return (x - self.envelope_mean) / self.envelope_std
+
     def _obs(self):
         """Returns the current observation, which is the log10 of the envelope values,
         every lag_spacing-th value of history, newest first, float32."""
         h = list(self.history)
-        return np.array(h[-1::-self.lag_spacing], dtype=np.float32)
+        obs = np.array(h[-1::-self.lag_spacing], dtype=np.float32)
+        return self._normalise(obs)
 
     def reset(self, **kwargs):
         """Resets the environment and filters, warms up the filters to remove transients,
@@ -123,10 +129,43 @@ class BetaEnvelopeEncoder(gym.Wrapper):
 if __name__ == "__main__":
     from Reproduction.src.train_model import make_train_env
 
-    seed = 0
-    env, env_cfg = make_train_env(seed)
-    env = BetaEnvelopeEncoder(env, env_cfg)
-    s, info = env.reset()
-    print(s)
-    s2, _, _, _, _ = env.step([1])
-    print(s2)
+    def test():
+        seed = 0
+        env, env_cfg = make_train_env(seed)
+        env = BetaEnvelopeEncoder(env, env_cfg)
+        s, info = env.reset()
+        print(s)
+        s2, _, _, _, _ = env.step([1])
+        print(s2)
+
+    def measure_mean_std(seeds, ep_len=5555):
+        seed = 0
+        n_lags = 13
+        env, env_cfg = make_train_env(seed)
+        env = BetaEnvelopeEncoder(env, env_cfg, n_lags=n_lags)
+
+
+        obs = np.zeros((len(seeds), ep_len, n_lags))
+        for seed in seeds:
+            env.reset(seed=seed)
+            print(f"seed {seed}")
+            for i in range(ep_len):
+                if i % 1000 == 0:
+                    print(f"> step {i}")
+                s, _, _, _, _ = env.step([0])
+                obs[seed, i] = s
+        print(obs)
+        print(obs.mean(), obs.std())
+
+
+        # save obs to csv: one row per (seed, step), columns = seed, step, lag_0..lag_{n-1}
+        n_seeds = len(seeds)
+        seed_col = np.repeat(np.arange(n_seeds), ep_len)
+        step_col = np.tile(np.arange(ep_len), n_seeds)
+        flat = np.column_stack([seed_col, step_col, obs.reshape(n_seeds * ep_len, n_lags)])
+        header = ",".join(["seed", "step"] + [f"lag_{k}" for k in range(n_lags)])
+        np.savetxt("beta_envelope_obs.csv", flat, delimiter=",", header=header, comments="",
+                   fmt=["%d", "%d"] + ["%.6f"] * n_lags)
+        print("saved obs to beta_envelope_obs.csv")
+
+    measure_mean_std(range(10), ep_len=5555)
