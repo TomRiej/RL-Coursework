@@ -102,6 +102,7 @@ def log_eval_setup(rl_cfg, env_cfg, path, cfg):
 
 
 def main():
+    print("TODO! fix loading for biased models!")
     # Setup configs
     args = parse_args()
     rl_cfg = get_rl_config(args)
