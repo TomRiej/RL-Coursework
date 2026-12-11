@@ -71,12 +71,59 @@ class RivestAgent:
         self.writer.writerow(["episode", "timestep", "ep_return", "ep_length",
                              "td_err_mean", "td_error_sq_mean", "wall_time",
                              "mean_cos", "mean_abs_cos", "max_cos",
-                             "h_mean", "f_prime"])
+                             "h_mean", "f_prime", "frac_sat"])
 
     def _setup_logging(self, file_name):
         logging.basicConfig(filename=self.cfg.log_dir + "train/" + file_name + ".log",
                             level=logging.INFO,
                             format="%(asctime)s %(levelname)s %(message)s")
+
+    def _calc_and_write_metrics(self, n_time, ep_return, ep_deltas,
+                                ep_h, ep_len, n_sat, start_time, actions,
+                                between_eps=False):
+        # calculate metrics
+        td_sq_mean = float(np.mean(np.square(ep_deltas)))
+        td_mean = float(np.mean(ep_deltas))
+        h = np.array(ep_h)
+        f_prime = np.mean(h * (1-h))
+        cos_sim = self._cortex_similarity()
+        frac_sat = float(n_sat/ep_len)
+
+        # Write to tensorboard
+        self.writer.writerow([self.n_episodes, n_time, float(ep_return),
+                                         ep_len, td_mean, td_sq_mean, time.time() - start_time,
+                                         cos_sim["mean_cos"], cos_sim["mean_abs_cos"], cos_sim["max_cos"],
+                                         h.mean(), f_prime, frac_sat])
+        self.tb_file.flush()
+
+        # write to log
+        if between_eps:
+            return
+
+        # write only to the logger if not the first episode
+        w = 27
+        logger.info(f"Episode {self.n_episodes}:")
+        logger.info(f"{'Time elapsed:':<{w}}{time.time() - start_time:.2f} seconds")
+        logger.info(f"{'Actions:':<{w}}" + "\t".join([f"{a*5}: {actions.count(a)}," for a in self.action_space]))
+        logger.info(f"{'Return:':<{w}}{ep_return:.0f}")
+        logger.info(f"{'TD error mean:':<{w}}{td_mean}")
+        logger.info(f"{'TD error squared mean:':<{w}}{td_sq_mean}")
+        logger.info(f"{'Cortex similarity:':<{w}}{cos_sim['mean_cos']:.4f}")
+        if cos_sim["mean_cos"] >= 0.7:
+            logger.warning(f"Cortex features are too similar to each other!")
+        if self.cfg.cortex_biases:
+            logger.info(f"{'Cortex bias mean:':<{w}}{float(np.mean(self.policy.b)):.4f}")
+            logger.info(f"{'Cortex bias std:':<{w}}{float(np.std(self.policy.b)):.4f}")
+        if self.cfg.actor_critic_biases:
+            logger.info(f"{'Critic bias:':<{w}}{float(self.policy.v[-1]):.4e}")
+            logger.info(f"{'Actor bias mean:':<{w}}{float(np.mean(self.policy.W[:, -1])):.4e}")
+            logger.info(f"{'Actor bias std:':<{w}}{float(np.std(self.policy.W[:, -1])):.4e}")
+
+        logger.info(f"{'mean h':<{w}}{float(h.mean()):.4f}")
+        logger.info(f"{'fraction saturated':<{w}}{frac_sat:.2f}")
+        logger.info(f"{'f_prime':<{w}}{float(f_prime):.4f}")
+
+        logger.info("--"*30)
 
     def learn(self, total_timesteps, tb_log_name="", progress_bar=True):
         num_timesteps = 0
@@ -124,50 +171,22 @@ class RivestAgent:
                 cum_frac_neurons_saturated += (np.sum(fwd["h"] > 0.95) + np.sum(fwd["h"] < 0.05)) / len(fwd["h"])
                 pbar.update(1)
 
-                # 5) check if episode is done and calculate metrics
+
+                # 5) check if episode is done and calculate metrics (terminated with thechnically never be True)
                 done = terminated or truncated
+
+                # For the first few episodes, write metrics per step (running averages)
+                if not done and num_timesteps <= self.cfg.log_steps_max:
+                    self._calc_and_write_metrics(num_timesteps, episode_return, episode_deltas,
+                                            episode_h, episode_length, cum_frac_neurons_saturated,
+                                            start_time, actions, between_eps=True)
                 if done:
-                    # calculate metrics
-                    td_sq_mean = float(np.mean(np.square(episode_deltas)))
-                    td_mean = float(np.mean(episode_deltas))
-                    h = np.array(episode_h)
-                    f_prime = np.mean(h * (1-h))
-                    cos_sim = self._cortex_similarity()
-
-                    # Write to tensorboard
-                    self.writer.writerow([self.n_episodes, num_timesteps, float(episode_return),
-                                                     episode_length, td_mean, td_sq_mean, time.time() - start_time,
-                                                     cos_sim["mean_cos"], cos_sim["mean_abs_cos"], cos_sim["max_cos"],
-                                                     h.mean(), f_prime])
-                    self.tb_file.flush()
-
-                    # write to log
-                    w = 27
-                    logger.info(f"Episode {self.n_episodes}:")
-                    logger.info(f"{'Time elapsed:':<{w}}{time.time() - start_time:.2f} seconds")
-                    logger.info(f"{'Actions:':<{w}}" + "\t".join([f"{a*5}: {actions.count(a)}," for a in self.action_space]))
-                    logger.info(f"{'Return:':<{w}}{episode_return:.0f}")
-                    logger.info(f"{'TD error mean:':<{w}}{td_mean}")
-                    logger.info(f"{'TD error squared mean:':<{w}}{td_sq_mean}")
-                    logger.info(f"{'Cortex similarity:':<{w}}{cos_sim['mean_cos']:.4f}")
-                    if cos_sim["mean_cos"] >= 0.7:
-                        logger.warning(f"Cortex features are too similar to each other!")
-                    if self.cfg.cortex_biases:
-                        logger.info(f"{'Cortex bias mean:':<{w}}{float(np.mean(self.policy.b)):.4f}")
-                        logger.info(f"{'Cortex bias std:':<{w}}{float(np.std(self.policy.b)):.4f}")
-                    if self.cfg.actor_critic_biases:
-                        logger.info(f"{'Critic bias:':<{w}}{float(self.policy.v[-1]):.4e}")
-                        logger.info(f"{'Actor bias mean:':<{w}}{float(np.mean(self.policy.W[:, -1])):.4e}")
-                        logger.info(f"{'Actor bias std:':<{w}}{float(np.std(self.policy.W[:, -1])):.4e}")
-
-                    logger.info(f"{'mean h':<{w}}{float(h.mean()):.4f}")
-                    logger.info(f"{'fraction saturated':<{w}}{float(cum_frac_neurons_saturated/episode_length):.2f}")
-                    logger.info(f"{'f_prime':<{w}}{float(f_prime):.4f}")
-
-                    logger.info("--"*30)
-
-
+                    # write metrics to tensorboard and log
+                    self._calc_and_write_metrics(num_timesteps, episode_return, episode_deltas,
+                                            episode_h, episode_length, cum_frac_neurons_saturated,
+                                            start_time, actions)
                     self.n_episodes += 1
+
                     state, _ = self.env.reset()
                     episode_return = 0.0
                     episode_length = 0
