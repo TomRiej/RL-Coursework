@@ -158,7 +158,7 @@ class RivestAgent:
                 # 3) learn from r_{t+1} s_t, a_t, s_{t+1},
                 delta = self.policy.update(reward, fwd, onehot_action, fwd2,
                                            fix_cortex=(num_timesteps < self.cfg.cortex_fixed_steps))
-                if np.abs(delta) > 1000:
+                if np.abs(delta) > 10000:
                     logger.warning(f"Delta is very high: {delta:.2f} (episode {self.n_episodes}, step {episode_length})")
                     raise ValueError("Delta is too high: preventing overflow")
 
@@ -187,6 +187,11 @@ class RivestAgent:
                                             episode_h, episode_length, cum_frac_neurons_saturated,
                                             start_time, actions)
                     self.n_episodes += 1
+
+                    # Plot the actions over time in the episode:
+                    # import matplotlib.pyplot as plt
+                    # plt.plot(actions)
+                    # plt.show()
 
                     state, _ = self.env.reset()
                     episode_return = 0.0

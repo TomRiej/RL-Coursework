@@ -40,6 +40,7 @@ class RivestPolicy:
         n_z = n_inputs + cfg.n_hidden
         n_z += 1 if cfg.actor_critic_biases else 0
         self.v = np.full((n_z), cfg.critic_init)
+        self.v[-1] = cfg.critic_bias_init if cfg.actor_critic_biases else 0
         self.W = np.full((n_actions, n_z), cfg.actor_init)
 
         self.q_bar = None # todo rename to q_avg for consistency and clarity?

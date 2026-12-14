@@ -45,11 +45,14 @@ class RLConfig:
     action_space        = np.array([-5.0, -2.5, 0.0, 2.5, 5.0]) / 5.0  # List of possible actions - discretised, should be scaled to [-1, 1]
     log_steps_max:      int  = 9999999
 
+    # Exploration
+    exploration_type:   str  = "optimistic"             # "optimistic" or "boltzmann"
 
     # Actor/Critic
     actor_init:         float = 0.0                     # Initial action weights: not mentioned in the paper but if they're equal all actions start equally likely
     actor_lr:           float = 0.01                    # Actor learning rate
     critic_init:        float = 0.0                     # "The initial weights are all equal and non-negative in order to obtain an initial optimist policy" (section 3.1, Rivest et al. 2004)
+    critic_bias_init:   float = 500.0                   # initial value for the critic bias: higher encourages exploration for longer
     critic_lr:          float = 0.01                    # Critic learning rate
     critic_gradient:    str   = "semi-gradient"              # "residual" or "semi-gradient", the paper uses "residual"
     actor_critic_biases: bool  = True                    # Whether to use biases in the actor and critic networks
