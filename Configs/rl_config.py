@@ -42,7 +42,7 @@ class RLConfig:
     n_hidden:           int   = 32
     gamma:              float = 0.99
     action_space        = np.array([-5.0, -2.5, 0.0, 2.5, 5.0]) / 5.0  # List of possible actions - discretised, should be scaled to [-1, 1]
-    log_steps_max:      int  = 6000
+    log_steps_max:      int  = 9999999
 
     # Actor/Critic
     actor_init:         float = 0.0                     # Initial action weights: not mentioned in the paper but if they're equal all actions start equally likely
@@ -54,7 +54,9 @@ class RLConfig:
 
     # Cortex
     cortex_lr:          float = 0.001                    # Cortex learning rate
+    cortex_fixed_steps:   int = 0                       # the number of starting steps to fix the cortex
     cortex_gamma:       float = 0.0                     # = 0 for e-gradient(0) in the paper
+    cortex_gradient:    str   = "full"                  # "full" for the full gradient, otherwise it drops v like in the paper.
     inhibition_rate:    float = 0.01                    # Inhibition rate: how sensitive the moving average is to new inputs
     inhibition_type:    str   = "independent"                # shared or independent: Inhibition affects all neurons or independently
     cortex_biases:      bool  = False                    # Whether to use biases in the cortex network
@@ -65,7 +67,8 @@ class RLConfig:
         "n_hidden", "gamma",
         "actor_init", "actor_lr",
         "critic_init", "critic_lr", "critic_gradient",
-        "cortex_lr", "cortex_gamma",
+        "cortex_lr", "cortex_fixed_steps",
+        "cortex_gamma", "cortex_gradient",
         "inhibition_rate", "inhibition_type",
         "action_space",
         "actor_critic_biases", "cortex_biases", "cortex_biases_std",
