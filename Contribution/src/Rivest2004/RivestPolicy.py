@@ -42,7 +42,8 @@ class RivestPolicy:
         self.v = np.full((n_z), cfg.critic_init)
         self.W = np.full((n_actions, n_z), cfg.actor_init)
 
-        self.q_bar = None
+        self.q_bar = None # todo rename to q_avg for consistency and clarity?
+        self.r_avg = 0
 
     def _normalise_U_rows(self) -> None:
         """Normalise the rows of U to have unit norm.
@@ -50,12 +51,29 @@ class RivestPolicy:
         norms = np.linalg.norm(self.U, axis=1, keepdims=True)
         self.U /= np.maximum(norms, 1e-12)  # prevent division by zero
 
-    def _update_moving_avg(self, q) -> None:
+    def _update_q_avg(self, q):
         """Update the moving average of q."""
         if self.q_bar is None:
             self.q_bar = q
         else:
             self.q_bar += self.cfg.inhibition_rate * (q - self.q_bar)
+
+    def _update_r_avg(self, r):
+        """
+        Design choices:
+            [Option 1]: Moving average of all samples since the start
+            [Option 2]: Moving averge of the last n steps
+            [Option 3]: Exp. moving average with hyperparameter
+            [Option 4:] Use TD Error to update r_avg
+
+        Option 3 is implemented for simplicity, to test if reward centering makes a difference.
+        """
+        self.r_avg += self.cfg.r_avg_rate * (r - self.r_avg)
+
+    def _update_moving_avg(self, q, r) -> None:
+        self._update_q_avg(q)
+        self._update_r_avg(r)
+
 
     def _q_to_onehot(self, q):
         """Convert Q(s, .) to a one-hot encoded action."""
@@ -126,7 +144,7 @@ class RivestPolicy:
         Returns:
             The TD error for the given state transition and reward.
         """
-        return reward + self.cfg.gamma * v_tp1 - v_t
+        return reward - self.r_avg + self.cfg.gamma * v_tp1 - v_t
 
     def update_critic(self, td_error, z_t, z_tp1):
         """
@@ -185,7 +203,7 @@ class RivestPolicy:
             relevant_v = self.v[self.n_inputs:-1]
         else:
             relevant_v = self.v[self.n_inputs:]
-        # assert(relevant_v.shape == (n_inputs,)) ??
+        # assert(relevant_v.shape == (n_hidden,)) ??
         return relevant_v
 
     def _cortex_gradient(self, td_error, fwd_t, fwd_tp1):
@@ -240,7 +258,6 @@ class RivestPolicy:
         #               scalar             * scalar   * (n_hidden,)
         # => (n_hidden,): GOOD
 
-
     def update_cortex(self, td_error, fwd_t, fwd_tp1):
         """
         Update the cortex's weights U in place to minimise td_error^2
@@ -277,9 +294,6 @@ class RivestPolicy:
         if self.cfg.cortex_biases:
             self.b += self._cortex_bias_gradient(td_error, fwd_t, fwd_tp1)
 
-
-
-
     def update(self, r: float, fwd_t: dict, onehot_action: np.ndarray, fwd_tp1: dict, fix_cortex=False) -> float:
         """
         Update the policy based on the given state transition and reward.
@@ -292,11 +306,12 @@ class RivestPolicy:
             fix_cortex (bool): whether to update the cortex or not: if True, the cortex weights are not updated.
         """
         td_error = self.td_error(fwd_t["V(s)"], fwd_tp1["V(s)"], r)
-        self.update_critic(td_error, fwd_t["z"], fwd_tp1["z"])
-        self.update_actor(td_error, fwd_t["z"], onehot_action)
-        self._update_moving_avg(fwd_tp1["q"])
+        self._update_moving_avg(fwd_tp1["q"], r)
+        # Cortex must be updated before V is, otherwise cortex update uses new V.
         if not fix_cortex:
             self.update_cortex(td_error, fwd_t, fwd_tp1)
+        self.update_actor(td_error, fwd_t["z"], onehot_action)
+        self.update_critic(td_error, fwd_t["z"], fwd_tp1["z"])
         return td_error
 
     def get_weights_dict(self):
