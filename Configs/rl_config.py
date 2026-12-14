@@ -41,8 +41,10 @@ class RLConfig:
     # General
     n_hidden:           int   = 32
     gamma:              float = 0.99
+    r_avg_rate:         float = 0.001
     action_space        = np.array([-5.0, -2.5, 0.0, 2.5, 5.0]) / 5.0  # List of possible actions - discretised, should be scaled to [-1, 1]
     log_steps_max:      int  = 9999999
+
 
     # Actor/Critic
     actor_init:         float = 0.0                     # Initial action weights: not mentioned in the paper but if they're equal all actions start equally likely
