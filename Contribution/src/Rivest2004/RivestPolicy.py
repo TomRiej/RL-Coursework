@@ -40,7 +40,8 @@ class RivestPolicy:
         n_z = n_inputs + cfg.n_hidden
         n_z += 1 if cfg.actor_critic_biases else 0
         self.v = np.full((n_z), cfg.critic_init)
-        self.v[-1] = cfg.critic_bias_init if cfg.actor_critic_biases else 0
+        if cfg.actor_critic_biases and cfg.exploration_type == 'optimistic':
+            self.v[-1] = cfg.critic_bias_init
         self.W = np.full((n_actions, n_z), cfg.actor_init)
 
         self.q_bar = None # todo rename to q_avg for consistency and clarity?
@@ -75,9 +76,8 @@ class RivestPolicy:
         self._update_q_avg(q)
         self._update_r_avg(r)
 
-
-    def _q_to_onehot(self, q):
-        """Convert Q(s, .) to a one-hot encoded action."""
+    def _winner_take_all(self, q):
+        """Winner takes all rule to choose the action"""
         # Get indecies of winners
         winners = np.flatnonzero(q == q.max())
         # if there are multiple winners, choose one at random
@@ -86,6 +86,17 @@ class RivestPolicy:
         onehot_action = np.zeros_like(q)
         onehot_action[winner] = 1
         return onehot_action
+
+    def _boltzmann(self, q):
+        """Boltzmann exploration rule to choose the action."""
+        pass
+
+    def _q_to_onehot(self, q):
+        """Convert Q(s, .) to a one-hot encoded action."""
+        if self.cfg.exploration_type == 'boltzmann':
+            return self._boltzmann(q)
+        else:
+            return self._winner_take_all(q)
 
     def forward(self, s_t):
         """
