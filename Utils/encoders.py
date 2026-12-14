@@ -58,7 +58,7 @@ class BetaEnvelopeEncoder(gym.Wrapper):
         self.history = deque(maxlen=(n_lags - 1) * lag_spacing + 1)
 
         # new observation space
-        self.observation_space = gym.spaces.Box(low=np.log10(eps),
+        self.observation_space = gym.spaces.Box(low=-np.inf,
                                                 high=np.inf,
                                                 shape=(n_lags,),
                                                 dtype=np.float32)
