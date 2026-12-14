@@ -76,6 +76,12 @@ class RivestPolicy:
         self._update_q_avg(q)
         self._update_r_avg(r)
 
+    def _choice_to_onehot(self, choice, q):
+        """Convert the choice to a one-hot encoded action."""
+        onehot_action = np.zeros_like(q)
+        onehot_action[choice] = 1
+        return onehot_action
+
     def _winner_take_all(self, q):
         """Winner takes all rule to choose the action"""
         # Get indecies of winners
@@ -83,13 +89,14 @@ class RivestPolicy:
         # if there are multiple winners, choose one at random
         winner = self.rng.choice(winners)
         # make a one-hot encoded action
-        onehot_action = np.zeros_like(q)
-        onehot_action[winner] = 1
-        return onehot_action
+        return self._choice_to_onehot(winner, q)
 
     def _boltzmann(self, q):
         """Boltzmann exploration rule to choose the action."""
-        pass
+        safe_q = q - q.max()
+        exp_q = np.exp(safe_q / self.cfg.expl_temperature)
+        policy = exp_q / exp_q.sum()
+        return self._choice_to_onehot(np.random.choice(len(policy), p=policy), q)
 
     def _q_to_onehot(self, q):
         """Convert Q(s, .) to a one-hot encoded action."""
@@ -136,7 +143,7 @@ class RivestPolicy:
 
     def act(self, fwd):
         """Determines the action to take from the forward pass.
-        Further possible addition adding epsilon-greedy exploration.
+        Exploration included based on cfg.exploration_type.
         Args:
             s_t: The current state.
         Returns:
@@ -330,28 +337,38 @@ class RivestPolicy:
         """Returns a dictionary of the policy weights for .predict() call.
         Other information is unneeded and ommitted,
         since i will never use load to train the model further, only evaluate."""
+        if self.cfg.cortex_biases:
+            b = self.b
+        else:
+            b = None
+
         return {
             "U": self.U,
             "v": self.v,
             "W": self.W,
+            "b": b,
         }
 
     @classmethod
-    def load(cls, U, v, W, rng):
+    def load(cls, U, v, W, b, rng):
         """Loads an inference-only policy from a saved model
         Skips the __init__ call, as we're only using the policy for inference."""
         # Check shapes
-        n_hidden, n_inputs = U.shape
-        n_actions = W.shape[0]
-        if v.shape != (n_inputs + n_hidden,):
-            raise ValueError(f"v shape {v.shape} doesn't match U shape {U.shape}")
-        if W.shape != (n_actions, n_inputs + n_hidden):
-            raise ValueError(f"W shape {W.shape} doesn't match U shape {U.shape}")
+        # n_hidden, n_inputs = U.shape
+        # n_actions = W.shape[0]
+        # if v.shape != (n_inputs + n_hidden,):
+        #     raise ValueError(f"v shape {v.shape} doesn't match U shape {U.shape}")
+        # if W.shape != (n_actions, n_inputs + n_hidden):
+        #     raise ValueError(f"W shape {W.shape} doesn't match U shape {U.shape}")
+
+
 
         # Skip __init__ call
         policy = cls.__new__(cls)
         policy.rng = rng
         policy.U = U
+        if b is not None:
+            policy.b = b
         policy.v = v
         policy.W = W
         return policy

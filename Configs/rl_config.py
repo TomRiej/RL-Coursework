@@ -46,7 +46,8 @@ class RLConfig:
     log_steps_max:      int  = 9999999
 
     # Exploration
-    exploration_type:   str  = "optimistic"             # "optimistic" or "boltzmann"
+    exploration_type:   str  = "boltzmann"             # "optimistic" or "boltzmann"
+    expl_temperature:   float = 5.0
 
     # Actor/Critic
     actor_init:         float = 0.0                     # Initial action weights: not mentioned in the paper but if they're equal all actions start equally likely
@@ -69,7 +70,8 @@ class RLConfig:
 
     # Params to log for rivest model
     RIVEST_PARAMS = (
-        "n_hidden", "gamma",
+        "n_hidden", "gamma", "r_avg_rate",
+        "exploration_type", "expl_temperature",
         "actor_init", "actor_lr",
         "critic_init", "critic_lr", "critic_gradient",
         "cortex_lr", "cortex_fixed_steps",
