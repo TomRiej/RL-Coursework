@@ -25,6 +25,10 @@ class RivestPolicy:
         self.cfg = cfg
         self.rng = rng
 
+        self.n_inputs = n_inputs
+        # self.n_hidden = cfg.n_hidden      # Not needed, as we can access the config
+        # self.n_actions = n_actions        # Not needed, not used ouside contructor
+
         # Weights for Cortex
         self.U = self.rng.standard_normal((cfg.n_hidden, n_inputs))
         self._normalise_U_rows()
@@ -171,6 +175,72 @@ class RivestPolicy:
         #         scalar            * scalar   * (n_actions, n_inputs+cfg.n_hidden)
         self.W += delta_W
 
+    def _get_cortex_v(self):
+        """ Finds the entires of v that are relevant for U (the cortex)
+        (i.e. only the weights in v that receive inputs from the cortex)
+        Should have shape: (x_hidden,)
+        """
+        if self.cfg.actor_critic_biases:
+            # remove the extra bias input as well
+            relevant_v = self.v[self.n_inputs:-1]
+        else:
+            relevant_v = self.v[self.n_inputs:]
+        # assert(relevant_v.shape == (n_inputs,)) ??
+        return relevant_v
+
+    def _cortex_gradient(self, td_error, fwd_t, fwd_tp1):
+        f_prime_t   = sigmoid_deriv(fwd_t["U@x"])
+        f_prime_tp1 = sigmoid_deriv(fwd_tp1["U@x"])
+        #           =            f'((n_hidden, n_inputs) @ (n_inputs,))
+        #           =            f'((n_hidden,))
+        #           => (n_hidden,)
+
+        if self.cfg.cortex_gradient == "full":
+            v = self._get_cortex_v()
+            term_t   =  (v * f_prime_t)
+            term_tp1 =  (v * f_prime_tp1)
+            #        =  (n_hidden,) * (n_hidden,)
+            #        => (n_hidden,)
+        else:
+            term_t   = f_prime_t
+            term_tp1 = f_prime_tp1
+
+        term_t_x   = np.outer(term_t, fwd_t['x'])
+        term_tp1_x = np.outer(term_tp1, fwd_tp1['x'])
+        #          =  (n_hidden,) OUTER (n_inputs,)
+        #          => (n_hidden, n_inputs)
+
+        return self.cfg.cortex_lr * td_error * (term_t_x - self.cfg.cortex_gamma * term_tp1_x)
+        #      scalar             * scalar   * ((n_hidden, n_inputs) - scalar * (n_hidden, n_inputs))
+        #   => (n_hidden, n_inputs): GOOD
+
+    def _cortex_inhibition(self, fwd_tp1):
+        if self.cfg.cortex_gradient == "full":
+            # no need for inhibition if we use the full cortex gradient
+            return 0
+
+        if self.cfg.inhibition_type == "shared":
+            return self.cfg.cortex_lr * (self.q_bar - fwd_tp1["q"]) * fwd_tp1["x"]
+            #      scalar             * (scalar     - scalar)       * n_inputs
+            # => (n_inputs,) : not ideal, the same signal is broadcast to all neurons in cortex
+
+        elif self.cfg.inhibition_type == "independent":
+            f_prime_tp1_x = np.outer(sigmoid_deriv(fwd_tp1["U@x"]), fwd_tp1['x'])
+            #             =  f'((n_hidden,)) OUTER (n_inputs,)
+            #             => (n_hidden, n_inputs)
+            return self.cfg.cortex_lr * (self.q_bar - fwd_tp1["q"]) * f_prime_tp1_x
+            #      scalar             * (scalar     - scalar)       * (n_hidden, n_inputs)
+            # => (n_hidden, n_inputs): GOOD
+
+        print(f"Unknown inhibition type:{self.cfg.inhibition_type}. Defaulting to 0")
+        return 0
+
+    def _cortex_bias_gradient(self, td_error, fwd_t, fwd_tp1):
+        return self.cfg.cortex_lr * td_error * (sigmoid_deriv(fwd_t["U@x"]) - self.cfg.cortex_gamma * sigmoid_deriv(fwd_tp1["U@x"]))
+        #               scalar             * scalar   * (n_hidden,)
+        # => (n_hidden,): GOOD
+
+
     def update_cortex(self, td_error, fwd_t, fwd_tp1):
         """
         Update the cortex's weights U in place to minimise td_error^2
@@ -179,6 +249,8 @@ class RivestPolicy:
         The full gradient is given by 2e_t[gamma v_i f'(u_i x_t+1)x_t+1 - v_i f'(u_i x_t)x_t]
         The paper drops v_i (treats it as a constant) because it is a value
         that they deem neurologically infeasible: it is in another part of the brain.
+        The option to use the full gradient has also been added after we've seen that
+        dropping this term doesn't work for purely negative rewards.
 
         Negating, adding a lr and dropping v_i leads to
         delta u_i = cortex_lr * td_error * (f'(u_i x_t)x_t - cortex_gamma * f'(u_i x_t+1)x_t+1)
@@ -191,44 +263,24 @@ class RivestPolicy:
         delta u_i = cortex_lr * td_error * (f'(u_i x_t)x_t - cortex_gamma * f'(u_i x_t+1)x_t+1) + cortex_lr * (q_bar - q_t+1)x_t+1
 
         I also added an addition to the paper here: the inhibition term only partly accomplishes
-        what the paper wants, but i cannot steer two similar neurons to different directions if
+        what the paper wants, but it cannot steer two similar neurons to different directions if
         the inhibition term is applied to all neurons. scaling each neuron's update by its
         own sensitivity could help this. TO BE TESTED.
         """
-        # f'(U @ x_t) = sigmoid_deriv(pre_h) : shape (n_hidden,)
-        # => f'(u_i x_t) = sigmoid_deriv(pre_h) outer product x_t : shape (n_hidden, n_inputs): GOOD
-        f_deriv_t_x = np.outer(sigmoid_deriv(fwd_t["U@x"]), fwd_t["x"])
-        f_deriv_tp1_x = np.outer(sigmoid_deriv(fwd_tp1["U@x"]), fwd_tp1["x"])
-
-        gradient_term = self.cfg.cortex_lr * td_error * (f_deriv_t_x - self.cfg.cortex_gamma * f_deriv_tp1_x)
-        #               scalar             * scalar   * (n_hidden, n_inputs) - scalar * (n_hidden, n_inputs)
-        #               scalar             * scalar   * (n_hidden, n_inputs)
-        # => (n_hidden, n_inputs): GOOD
-
-        if self.cfg.cortex_biases:
-            gradient_bias = self.cfg.cortex_lr * td_error * (sigmoid_deriv(fwd_t["U@x"]) - self.cfg.cortex_gamma * sigmoid_deriv(fwd_tp1["U@x"]))
-            #               scalar             * scalar   * (n_hidden,)
-            # => (n_hidden,): GOOD
-            self.b += gradient_bias
-
-        if self.cfg.inhibition_type == "shared":
-            inhibition_term = self.cfg.cortex_lr * (self.q_bar - fwd_tp1["q"]) * fwd_tp1["x"]
-            #                 scalar             * (scalar     - scalar)       * n_inputs
-            # => (n_inputs,) : not ideal, the same signal is broadcast to all neurons in cortex
-        elif self.cfg.inhibition_type == "independent":
-            inhibition_term = self.cfg.cortex_lr * (self.q_bar - fwd_tp1["q"]) * f_deriv_tp1_x
-            #                 scalar             * (scalar     - scalar)       * (n_hidden, n_inputs)
-            # => (n_hidden, n_inputs): GOOD
-        else:
-            inhibition_term = 0.0
-            print(f"Unknown inhibition type:{self.cfg.inhibition_type}. Defaulting to 0.0")
-
+        # update weights
+        gradient_term = self._cortex_gradient(td_error, fwd_t, fwd_tp1)
+        inhibition_term = self._cortex_inhibition(fwd_tp1)
         self.U += gradient_term + inhibition_term
         self._normalise_U_rows()
 
+        # update biases
+        if self.cfg.cortex_biases:
+            self.b += self._cortex_bias_gradient(td_error, fwd_t, fwd_tp1)
 
 
-    def update(self, r: float, fwd_t: dict, onehot_action: np.ndarray, fwd_tp1: dict) -> float:
+
+
+    def update(self, r: float, fwd_t: dict, onehot_action: np.ndarray, fwd_tp1: dict, fix_cortex=False) -> float:
         """
         Update the policy based on the given state transition and reward.
         There is no terminal state in DBS-Gym, so termination conditions not used!
@@ -237,12 +289,14 @@ class RivestPolicy:
             fwd_t (dict): forward pass output at time t
             onehot_action (np.ndarray): one-hot encoded action taken at time t
             fwd_tp1 (dict): forward pass output at time t+1
+            fix_cortex (bool): whether to update the cortex or not: if True, the cortex weights are not updated.
         """
         td_error = self.td_error(fwd_t["V(s)"], fwd_tp1["V(s)"], r)
         self.update_critic(td_error, fwd_t["z"], fwd_tp1["z"])
         self.update_actor(td_error, fwd_t["z"], onehot_action)
         self._update_moving_avg(fwd_tp1["q"])
-        self.update_cortex(td_error, fwd_t, fwd_tp1)
+        if not fix_cortex:
+            self.update_cortex(td_error, fwd_t, fwd_tp1)
         return td_error
 
     def get_weights_dict(self):
