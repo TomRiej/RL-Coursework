@@ -15,18 +15,37 @@ class RivestPlotter:
         try:
             self.path = path
             self.data = pd.read_csv(path)
-            print(self.data.head())
+            # print(self.data.head())
         except FileNotFoundError:
             print(f"File not found: {path}")
             self.data = pd.DataFrame()
 
 
     def _plot_return(self, ax, to_plot):
-        ax.plot(self.data[to_plot],
-                self.data['ep_return'])
+        # plot return with respect to timestep
+        # since r is purely negative, its a steadily decreasing curve
+        line_ret, = ax.plot(self.data[to_plot],
+                            self.data['ep_return'],
+                            alpha=0.5,
+                            label='Return')
         ax.set_title(f'Return over {to_plot}s')
         ax.set_xlabel(f'{to_plot}')
         ax.set_ylabel('Return')
+
+        # plot the episode total return on its own y-axis (right-hand side)
+        # This gives a better indication of the agent's performance over time
+        ep_ends = self.data[self.data['timestep'] % 5555 == 0]
+        ax2 = ax.twinx()
+        line_ep, = ax2.plot(ep_ends[to_plot],
+                            ep_ends['ep_return'],
+                            'o-', color='r',
+                            label='Episode return')
+        ax2.set_ylabel('Episode return')
+        ax2.tick_params(axis='y')
+
+        # one legend covering lines from both axes
+        ax.legend(handles=[line_ret, line_ep])
+
 
     def _plot_td_error(self, ax, to_plot):
         ax.plot(self.data[to_plot],
@@ -82,5 +101,5 @@ class RivestPlotter:
 
 
 if __name__ == "__main__":
-    plotter = RivestPlotter("Contribution/logs/tensorboard/rivest_env0_11110_seed0_20261211-132948.csv")
+    plotter = RivestPlotter("Contribution/logs/tensorboard/rivest_env0_30000_seed0_20261214-135723.csv")
     plotter.training_curves(to_plot='timestep')
