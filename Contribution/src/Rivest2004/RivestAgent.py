@@ -156,7 +156,8 @@ class RivestAgent:
                 fwd2 = self.policy.forward(state2)
 
                 # 3) learn from r_{t+1} s_t, a_t, s_{t+1},
-                delta = self.policy.update(reward, fwd, onehot_action, fwd2)
+                delta = self.policy.update(reward, fwd, onehot_action, fwd2,
+                                           fix_cortex=(num_timesteps < self.cfg.cortex_fixed_steps))
                 if np.abs(delta) > 1000:
                     logger.warning(f"Delta is very high: {delta:.2f} (episode {self.n_episodes}, step {episode_length})")
                     raise ValueError("Delta is too high: preventing overflow")
