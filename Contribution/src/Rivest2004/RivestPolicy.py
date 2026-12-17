@@ -96,7 +96,7 @@ class RivestPolicy:
         safe_q = q - q.max()
         exp_q = np.exp(safe_q / self.cfg.expl_temperature)
         policy = exp_q / exp_q.sum()
-        return self._choice_to_onehot(np.random.choice(len(policy), p=policy), q)
+        return self._choice_to_onehot(self.rng.choice(len(policy), p=policy), q)
 
     def _q_to_onehot(self, q):
         """Convert Q(s, .) to a one-hot encoded action."""
@@ -333,14 +333,14 @@ class RivestPolicy:
         self.update_critic(td_error, fwd_t["z"], fwd_tp1["z"])
         return td_error
 
-    def get_weights_dict(self):
+    def get_policy(self):
         """Returns a dictionary of the policy weights for .predict() call.
         Other information is unneeded and ommitted,
         since i will never use load to train the model further, only evaluate."""
         if self.cfg.cortex_biases:
             b = self.b
         else:
-            b = None
+            b = []
 
         return {
             "U": self.U,
@@ -350,7 +350,7 @@ class RivestPolicy:
         }
 
     @classmethod
-    def load(cls, U, v, W, b, rng):
+    def load(cls, U, v, W, b, rng, cfg):
         """Loads an inference-only policy from a saved model
         Skips the __init__ call, as we're only using the policy for inference."""
         # Check shapes
@@ -371,6 +371,7 @@ class RivestPolicy:
             policy.b = b
         policy.v = v
         policy.W = W
+        policy.cfg = cfg
         return policy
 
 

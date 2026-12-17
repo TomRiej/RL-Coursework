@@ -9,7 +9,7 @@ from environment.env import SpatialKuramoto
 
 # My imports
 from Configs.env_config import EnvConfig, get_env_train_params
-from Configs.rl_config import RLConfig
+from Configs.rl_config import get_rl_config
 from Utils.tb_dump import format_tb_tables
 from Utils.agent_plotter import RivestPlotter
 
@@ -36,14 +36,6 @@ def parse_args():
     parser.add_argument("--seed", type=int, help="Random seed for training (default set in rl_config)")
     parser.add_argument("--total_timesteps", type=int, help="Total timesteps for training (default set in rl_config)")
     return parser.parse_args()
-
-def get_rl_config(args) -> RLConfig:
-    """
-    Returns the RL config, with seed and total_timesteps overridden by the
-    command line arguments if provided.
-    """
-    overrides = {"seed": args.seed, "total_timesteps": args.total_timesteps}
-    return RLConfig(**{k: v for k, v in overrides.items() if v is not None})
 
 def make_train_env(seed, reward_fn="my_bbpow_th") -> tuple[SpatialKuramoto, EnvConfig]:
     """
@@ -111,9 +103,8 @@ def log_training_setup(rl_cfg, env_cfg, model_name):
     logger.info(f"\t{'Model name:':<{w}}{model_name}")
     logger.info(f"\t{'Num params:':<{w}}TODO")
     logger.info(f"\t{'Total timesteps:':<{w}}{rl_cfg.total_timesteps}")
-    if model_name.lower() == "rivest":
-        for name in rl_cfg.RIVEST_PARAMS:
-            logger.info(f"\t{name + ':':<{w}}{getattr(rl_cfg, name)}")
+    for name, value in rl_cfg.get_rl_params().items():
+        logger.info(f"\t{name + ':':<{w}}{value}")
     logger.info("--"*30)
 
 def log_training_progress(tb_dir):
@@ -128,7 +119,9 @@ def log_training_progress(tb_dir):
 def main():
     # Setup configs
     args = parse_args()
-    rl_cfg = get_rl_config(args)
+    rl_cfg = get_rl_config(args.model,
+                        seed=args.seed,
+                        total_timesteps=args.total_timesteps)
 
     # Initialize environment
     env, env_cfg = make_train_env(rl_cfg.seed,                  # RL seed is leading -> sets Env seed

@@ -1,8 +1,10 @@
 import os
 import csv
 import time
+import json
 import logging
 import numpy as np
+from dataclasses import asdict
 
 # importing progress bar
 from tqdm.rich import tqdm
@@ -228,29 +230,32 @@ class RivestAgent:
         path = path if path.endswith(".npz") else path + ".npz"
         # create directory if it doesn't exist
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-        # save policy weights & seed
-        model_dict = self.policy.get_weights_dict()
+        # save policy
+        model_dict = self.policy.get_policy()
         model_dict["seed"] = self.seed
-        model_dict["action_space"] = self.cfg.action_space
+        model_dict["cfg"] = json.dumps(asdict(self.cfg))
         np.savez(path, **model_dict)
 
     @classmethod
     def load(cls, path):
         """Load a saved model from a .npz file.
         This model should only be used for inference, not training."""
+        from Configs.rl_config import RivestConfig
         # ensure path ends with .npz
         path = path if path.endswith(".npz") else path + ".npz"
         # load model weights & seed
-        with np.load(path, allow_pickle=False) as data:
-            U, v, W = data["U"], data["v"], data["W"]
-            seed = data["seed"]
-            action_space = data["action_space"]
+        with np.load(path) as data:
+            U, v, W, b = data["U"], data["v"], data["W"], data["b"]
+            seed = int(data["seed"])
+            cfg = RivestConfig(**json.loads(data["cfg"].item()))
 
         agent = cls.__new__(cls)
+        agent.cfg = cfg
         agent.seed = int(seed)
         agent.rng = np.random.default_rng(agent.seed)
-        agent.policy = RivestPolicy.load(U, v, W, agent.rng)
-        agent.action_space = action_space
+        agent.action_space = cfg.action_space
+        agent.policy = RivestPolicy.load(U, v, W, b, agent.rng, cfg)
+
         return agent
 
 
@@ -258,10 +263,10 @@ class RivestAgent:
 
 if __name__ == "__main__":
     from Reproduction.src.train_model import make_train_env
-    from Reproduction.configs.rl_config import RLConfig
+    from Reproduction.configs.rl_config import RivestConfig
 
     env, cfg = make_train_env(seed=0)
-    rl_cfg = RLConfig()
+    rl_cfg = RivestConfig()
     agent = RivestAgent(env, rl_cfg, seed=1)
 
     agent.learn(total_timesteps=500)

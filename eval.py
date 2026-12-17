@@ -30,14 +30,9 @@ def parse_args():
     # Read the command line arguments
     parser = argparse.ArgumentParser()
     parser.add_argument("--path", type=str, help="path to model to evaluate")
+    parser.add_argument("--n_eval_envs", type=int, help="number of evaluation environments")
     return parser.parse_args()
 
-def get_rl_config(args) -> RLConfig:
-    """
-    Returns the RL config, overridden by the
-    command line arguments if provided.
-    """
-    return RLConfig()
 
 def make_eval_envs(n, seed, encoder="") -> tuple[list[SpatialKuramoto], list[EnvConfig]]:
     np.random.seed(seed)
@@ -102,20 +97,20 @@ def log_eval_setup(rl_cfg, env_cfg, path, cfg):
 
 
 def main():
-    print("TODO! fix loading for biased models!")
     # Setup configs
     args = parse_args()
-    rl_cfg = get_rl_config(args)
+    rl_cfg = RLConfig(n_eval_envs=args.n_eval_envs)
+
+    # Load the model
+    model, inferred_cfg = load_model(args.path, rl_cfg)
 
     # Initialize evaluation environments
     eval_envs, env_cfgs = make_eval_envs(
         rl_cfg.n_eval_envs,
         rl_cfg.paper_eval_seed,
-        encoder=rl_cfg.encoder)
+        encoder=getattr(model, "cfg", rl_cfg).encoder)
     env_cfg = env_cfgs[0]
 
-    # Load the model
-    model, inferred_cfg = load_model(args.path, rl_cfg)
 
     # Setup logging and log starting info
     setup_logging(rl_cfg.log_dir, inferred_cfg)
@@ -166,7 +161,7 @@ def main():
     logger.info(f"{'':<{16}}{'Beta-band power (%)':<{w}}{'Stimulation Energy (%)':<{w}}")
     logger.info(f"{'DBS-off':<{16}}{'100.0 ± 0.0':<{w}}{'0.0 ± 0.0':<{w}}")
     logger.info(f"{'HF-DBS':<{16}}{'19.27 ± 1.82':<{w}}{'100.0 ± 0.0':<{w}}")
-    logger.info(f"{'Result':<{w}}"+
+    logger.info(f"{'Result':<{16}}"+
                 f"{f'{bbpow_mean/baseline_bbpow_mean*100:.2f} ± {bbpow_std/baseline_bbpow_mean*100:.2f}':<{w}}"+
                 f"{f'{true_e_mean/baseline_e_mean*100:.2f} ± {true_e_std/baseline_e_mean*100:.2f}':<{w}}")
     logger.info("=="*30)
