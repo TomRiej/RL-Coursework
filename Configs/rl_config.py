@@ -1,7 +1,6 @@
-import numpy as np
-from dataclasses import dataclass
+from dataclasses import dataclass, asdict, fields
 
-
+# Base RL config to inherit from
 @dataclass(frozen=True)
 class RLConfig:
     seed:               int   = 0
@@ -35,6 +34,20 @@ class RLConfig:
     dbs_off_bbpow_std:  float = 0.0028098064659881823   # DBS-off beta band power std
     hf_dbs_energy_mean: float = 5555.00                 # HF-DBS stimulation energy mean
 
+
+    def get_rl_params(self):
+        """Only the parameters specific to this model type."""
+        shared = {f.name for f in fields(RLConfig)}
+        return {k: v for k, v in asdict(self).items() if k not in shared}
+
+# RL config for the SAC model
+@dataclass(frozen=True)
+class SACConfig(RLConfig):
+    """SB3 defaults, so nothing extra yet."""
+
+# RL config for the Rivest model
+@dataclass(frozen=True)
+class RivestConfig(RLConfig):
     # ----------------------------------------------------------------------
     # Rivest Model Parameters
     # ----------------------------------------------------------------------
@@ -42,7 +55,7 @@ class RLConfig:
     n_hidden:           int   = 32
     gamma:              float = 0.99
     r_avg_rate:         float = 0.001
-    action_space        = np.array([-5.0, -2.5, 0.0, 2.5, 5.0]) / 5.0  # List of possible actions - discretised, should be scaled to [-1, 1]
+    action_space:       tuple = (-1.0, -0.5, 0.0, 0.5, 1.0)  # possible actions - discretised, should be scaled to [-1, 1], in env *5 -> [-5, 5]
     log_steps_max:      int  = 9999999
 
     # Exploration
@@ -68,15 +81,12 @@ class RLConfig:
     cortex_biases:      bool  = False                    # Whether to use biases in the cortex network
     cortex_biases_std:  float = 2                    # Standard deviation of cortex biases
 
-    # Params to log for rivest model
-    RIVEST_PARAMS = (
-        "n_hidden", "gamma", "r_avg_rate",
-        "exploration_type", "expl_temperature",
-        "actor_init", "actor_lr",
-        "critic_init", "critic_lr", "critic_gradient",
-        "cortex_lr", "cortex_fixed_steps",
-        "cortex_gamma", "cortex_gradient",
-        "inhibition_rate", "inhibition_type",
-        "action_space",
-        "actor_critic_biases", "cortex_biases", "cortex_biases_std",
-    )
+CONFIGS = {
+    "sac": SACConfig,
+    "rivest": RivestConfig,
+}
+
+def get_rl_config(model, **overrides):
+    """Build the config for a model. Overrides that are None are ignored."""
+    overrides = {k: v for k, v in overrides.items() if v is not None}
+    return CONFIGS[model.lower()](**overrides)
