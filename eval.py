@@ -99,7 +99,11 @@ def log_eval_setup(rl_cfg, env_cfg, path, cfg):
 def main():
     # Setup configs
     args = parse_args()
-    rl_cfg = RLConfig(n_eval_envs=args.n_eval_envs)
+    if args.n_eval_envs is not None:
+        rl_cfg = RLConfig(n_eval_envs=args.n_eval_envs)
+    else:
+        rl_cfg = RLConfig()
+
 
     # Load the model
     model, inferred_cfg = load_model(args.path, rl_cfg)
