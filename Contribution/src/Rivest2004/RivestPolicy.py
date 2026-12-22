@@ -238,8 +238,11 @@ class RivestPolicy:
         #               (n_actions, n_z)
 
         # compute current gradient
-        current_gradient = np.outer(onehot_action - pi_t, fwd_t['z'])
-        #                  (n_actions, n_z)
+        if self.cfg.actor_lambda > 0:
+            current_gradient = np.outer(onehot_action - pi_t, fwd_t['z'])
+        else:
+            current_gradient = np.outer(onehot_action, fwd_t['z'])
+        #                      (n_actions, n_z)
 
         # update eligibility trace and weights
         self.e_W = decayed_trace + current_gradient
