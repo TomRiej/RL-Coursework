@@ -216,10 +216,10 @@ class RivestPolicy:
         """
         Update the actor's weights W in place to reinforce/reduce the action
         based on the dopamine td_error
-        [Option 1]: Without eligibility trace: λ=0
+        [Option 1]: winner takes all (paper)
         ΔW = actor_lr * δ * onehot_action ⊗ z_t
 
-        [Option 2]: With eligibility trace: λ>0
+        [Option 2]: With eligibility trace: λ
         ΔW = α * δ * (γλ * e_W + (onehot_action - π_t) ⊗ z_t)
         Credit = (action taken - action expected) x state, so actions that are
         chosen all the time (like 0 V) don't build up trace for free.
@@ -237,7 +237,7 @@ class RivestPolicy:
         #               (n_actions, n_z)
 
         # compute current gradient
-        if self.cfg.actor_lambda > 0 and self.cfg.exploration_type != "optimistic":
+        if self.cfg.exploration_type == "boltzmann":
             pi_t = self._softmax(fwd_t["Q(s, .)"])
             current_gradient = np.outer(onehot_action - pi_t, fwd_t['z'])
         else:
