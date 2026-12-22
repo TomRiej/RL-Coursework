@@ -66,6 +66,7 @@ class RivestConfig(RLConfig):
     # Actor/Critic
     actor_init:         float = 0.0                     # Initial action weights: not mentioned in the paper but if they're equal all actions start equally likely
     actor_lr:           float = 0.01                    # Actor learning rate
+    actor_lambda:       float = 0.98                    # add eligibility traces if lambda > 0
     critic_init:        float = 0.0                     # "The initial weights are all equal and non-negative in order to obtain an initial optimist policy" (section 3.1, Rivest et al. 2004)
     critic_bias_init:   float = 500.0                   # initial value for the critic bias: higher encourages exploration for longer
     critic_lr:          float = 0.01                    # Critic learning rate
