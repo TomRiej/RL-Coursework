@@ -233,12 +233,12 @@ class RivestPolicy:
             e_W:            The eligibility trace for the actor,
         """
         # compute trace
-        pi_t = self._softmax(fwd_t["Q(s, .)"])
         decayed_trace = self.cfg.gamma * self.cfg.actor_lambda * self.e_W
         #               (n_actions, n_z)
 
         # compute current gradient
-        if self.cfg.actor_lambda > 0:
+        if self.cfg.actor_lambda > 0 and self.cfg.exploration_type != "optimistic":
+            pi_t = self._softmax(fwd_t["Q(s, .)"])
             current_gradient = np.outer(onehot_action - pi_t, fwd_t['z'])
         else:
             current_gradient = np.outer(onehot_action, fwd_t['z'])
