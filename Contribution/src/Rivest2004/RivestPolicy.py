@@ -36,13 +36,20 @@ class RivestPolicy:
         if cfg.cortex_biases:
             self.b = self.rng.standard_normal(cfg.n_hidden) * self.cfg.cortex_biases_std
 
-        # Weights for Actor and Critic
+        # num inputs for actor and critic
         n_z = n_inputs + cfg.n_hidden
         n_z += 1 if cfg.actor_critic_biases else 0
+
+        # Weights for critic
         self.v = np.full((n_z), cfg.critic_init)
         if cfg.actor_critic_biases and cfg.exploration_type == 'optimistic':
             self.v[-1] = cfg.critic_bias_init
+
+        # Weights for actor
         self.W = np.full((n_actions, n_z), cfg.actor_init)
+        self.e_W = np.zeros_like(self.W)
+        if cfg.actor_lambda > 0 and cfg.critic_gradient != 'semi-gradient':
+            raise ValueError("actor_lambda is only supported with semi-gradient critic_gradient")
 
         self.q_bar = None # todo rename to q_avg for consistency and clarity?
         self.r_avg = 0
@@ -91,11 +98,15 @@ class RivestPolicy:
         # make a one-hot encoded action
         return self._choice_to_onehot(winner, q)
 
-    def _boltzmann(self, q):
-        """Boltzmann exploration rule to choose the action."""
+    def _softmax(self, q):
+        """π(a|s): the same maths as _boltzmann, but returns the probabilities."""
         safe_q = q - q.max()
         exp_q = np.exp(safe_q / self.cfg.expl_temperature)
-        policy = exp_q / exp_q.sum()
+        return exp_q / exp_q.sum()
+
+    def _boltzmann(self, q):
+        """Boltzmann exploration rule to choose the action."""
+        policy = self._softmax(q)
         return self._choice_to_onehot(self.rng.choice(len(policy), p=policy), q)
 
     def _q_to_onehot(self, q):
@@ -104,6 +115,11 @@ class RivestPolicy:
             return self._boltzmann(q)
         else:
             return self._winner_take_all(q)
+
+    def reset_traces(self):
+        """Resets the eligibility traces for the actor and critic."""
+        self.e_W = np.zeros_like(self.W)
+        # self.e_v = np.zeros_like(self.v)
 
     def forward(self, s_t):
         """
@@ -196,20 +212,38 @@ class RivestPolicy:
 
         self.v += delta_v
 
-    def update_actor(self, td_error, z_t, onehot_action):
+    def update_actor(self, td_error, fwd_t, onehot_action):
         """
         Update the actor's weights W in place to reinforce/reduce the action
-        based on the dopamine td_error.
-        delta_W = actor_lr * td_error * z_t * action_taken
+        based on the dopamine td_error
+        [Option 1]: Without eligibility trace: λ=0
+        ΔW = actor_lr * δ * onehot_action ⊗ z_t
+
+        [Option 2]: With eligibility trace: λ>0
+        ΔW = actor_lr * δ * γλ * e_W * (onehot_action - π_t) ⊗ z_t
+        Credit = (action taken - action expected) x state, so actions that are
+        chosen all the time (like 0 V) don't build up trace for free.
         where:
-            delta_W:        The change in actor weights,
+            ΔW:             The change in actor weights,
             actor_lr:       The actor learning rate,
-            td_error:       The TD error for the given state transition and reward,
-            z_t:            The current state,
+            td_error (δ):   The TD error for the given state transition and reward,
             onehot_action:  One-hot encoded action taken at time t,
+            z_t:            The current state,
+            decay (γλ):     The decay factor for the eligibility trace
+            e_W:            The eligibility trace for the actor,
         """
-        delta_W = self.cfg.actor_lr * td_error * np.outer(onehot_action, z_t)
-        #         scalar            * scalar   * (n_actions, n_inputs+cfg.n_hidden)
+        # compute trace
+        pi_t = self._softmax(fwd_t["Q(s, .)"])
+        decayed_trace = self.cfg.gamma * self.cfg.actor_lambda * self.e_W
+        #               (n_actions, n_z)
+
+        # compute current gradient
+        current_gradient = np.outer(onehot_action - pi_t, fwd_t['z'])
+        #                  (n_actions, n_z)
+
+        # update eligibility trace and weights
+        self.e_W = decayed_trace + current_gradient
+        delta_W = self.cfg.actor_lr * td_error * current_gradient
         self.W += delta_W
 
     def _get_cortex_v(self):
@@ -329,7 +363,7 @@ class RivestPolicy:
         # Cortex must be updated before V is, otherwise cortex update uses new V.
         if not fix_cortex:
             self.update_cortex(td_error, fwd_t, fwd_tp1)
-        self.update_actor(td_error, fwd_t["z"], onehot_action)
+        self.update_actor(td_error, fwd_t, onehot_action)
         self.update_critic(td_error, fwd_t["z"], fwd_tp1["z"])
         return td_error
 

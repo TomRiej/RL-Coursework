@@ -107,7 +107,6 @@ class RivestAgent:
         logger.info(f"Episode {self.n_episodes}:")
         logger.info(f"{'Time elapsed:':<{w}}{time.time() - start_time:.2f} seconds")
         logger.info(f"{'Actions:':<{w}}" + "\t".join([f"{a*5}: {actions.count(a)}," for a in self.action_space]))
-        print("fix action logging")
         logger.info(f"{'Return:':<{w}}{ep_return:.0f}")
         logger.info(f"{'TD error mean:':<{w}}{td_mean}")
         logger.info(f"{'TD error squared mean:':<{w}}{td_sq_mean}")
@@ -197,6 +196,7 @@ class RivestAgent:
                     # plt.show()
 
                     state, _ = self.env.reset()
+                    self.policy.reset_traces()
                     episode_return = 0.0
                     episode_length = 0
                     cum_frac_neurons_saturated = 0.0
