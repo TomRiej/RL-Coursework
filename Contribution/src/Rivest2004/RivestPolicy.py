@@ -220,12 +220,12 @@ class RivestPolicy:
         ΔW = actor_lr * δ * onehot_action ⊗ z_t
 
         [Option 2]: With eligibility trace: λ>0
-        ΔW = actor_lr * δ * γλ * e_W * (onehot_action - π_t) ⊗ z_t
+        ΔW = α * δ * (γλ * e_W + (onehot_action - π_t) ⊗ z_t)
         Credit = (action taken - action expected) x state, so actions that are
         chosen all the time (like 0 V) don't build up trace for free.
         where:
             ΔW:             The change in actor weights,
-            actor_lr:       The actor learning rate,
+            actor_lr (α):       The actor learning rate,
             td_error (δ):   The TD error for the given state transition and reward,
             onehot_action:  One-hot encoded action taken at time t,
             z_t:            The current state,
@@ -243,7 +243,7 @@ class RivestPolicy:
 
         # update eligibility trace and weights
         self.e_W = decayed_trace + current_gradient
-        delta_W = self.cfg.actor_lr * td_error * current_gradient
+        delta_W = self.cfg.actor_lr * td_error * self.e_W
         self.W += delta_W
 
     def _get_cortex_v(self):
