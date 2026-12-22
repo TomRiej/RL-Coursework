@@ -1,25 +1,39 @@
 import matplotlib.pyplot as plt
 from matplotlib.ticker import MaxNLocator
 import pandas as pd
+import numpy as np
+
+RUN_COLOR = "#84b9f3"
+
+def boltzmann(q, expl_temperature):
+    """Boltzmann exploration rule to choose the action."""
+    safe_q = q - q.max()
+    exp_q = np.exp(safe_q / expl_temperature)
+    policy = exp_q / exp_q.sum()
+    return policy
 
 class RivestPlotter:
-    def __init__(self, path=""):
-        if not path:
-            print("No path provided, initialising empty plotter..."+
-                "\nUse plotter.load(filepath) to load data.")
+    def __init__(self, tb_path="", model=None):
+        if model is None and tb_path == "":
+            print("No model or tensorboard path provided"+
+                "\nUse plotter.load_model(model) or plotter.load_tb(filepath) to load data.")
 
-        self.path = path
-        self.load(path)
+        if model is not None:
+            self.model = model
+        if tb_path != "":
+            self.load_tb(tb_path)
 
-    def load(self, path):
+    def load_tb(self, tb_path):
         try:
-            self.path = path
-            self.data = pd.read_csv(path)
+            self.tb_path = tb_path
+            self.data = pd.read_csv(tb_path)
             # print(self.data.head())
         except FileNotFoundError:
-            print(f"File not found: {path}")
+            print(f"File not found: {tb_path}")
             self.data = pd.DataFrame()
 
+    def load_model(self, model):
+        self.model = model
 
     def _plot_return(self, ax, to_plot):
         # plot return with respect to timestep
@@ -45,7 +59,6 @@ class RivestPlotter:
 
         # one legend covering lines from both axes
         ax.legend(handles=[line_ret, line_ep])
-
 
     def _plot_td_error(self, ax, to_plot):
         ax.plot(self.data[to_plot],
@@ -99,7 +112,84 @@ class RivestPlotter:
         fig.tight_layout()
         plt.show()
 
+    def policy_curves(self, n=101):
+        # 0. set up the plot
+        fig, ax = plt.subplots(2, 1, figsize=(8, 6))
+
+        # 1. a level sweep: constant bbpow
+        levels = np.linspace(-2.5, 4, n)
+        q_values = np.zeros((len(levels), len(self.model.action_space)))
+        policies = np.zeros((len(levels), len(self.model.action_space)))
+
+        # 2. compute policies for each level
+        for i, level in enumerate(levels):
+            synth_envelope = np.array([level] * 13)
+            fwd = self.model.policy.forward(synth_envelope)
+            q_values[i] = fwd['Q(s, .)']
+            policies[i] = boltzmann(fwd['Q(s, .)'], self.model.cfg.expl_temperature)
+
+        # 3. plot the policies
+        for i, action in enumerate(self.model.action_space):
+            ax[0].plot(levels, policies[:, i],
+                    label=f'action={action}')
+        ax[0].set_xlabel('Level')
+        ax[0].set_ylabel('Policy')
+        ax[0].legend()
+
+        # 4. plot expected amplitudes & greedy amplitude
+        # Expected amplitude: E|u| = Σ_a π(a)·|u_a|
+        expected_amplitudes = np.sum(policies * self.model.action_space, axis=1)
+        ax[1].plot(levels, expected_amplitudes*5, color=RUN_COLOR, label='expected')
+
+        # By definition greedy action chosen from max Q-value
+        greedy_amplitudes = np.asarray(self.model.action_space)[q_values.argmax(axis=1)]
+
+        ax[1].plot(levels, greedy_amplitudes*5, color='r', label='greedy')
+        ax[1].set_xlabel('Level')
+        ax[1].set_ylabel('Expected Amplitude / V')
+        ax[1].legend()
+
+        plt.tight_layout()
+        plt.show()
+
+    def policy_heatmap(self, n=101):
+        # 1. grid of levels and slopes (normalised units, like the observations)
+        levels = np.linspace(-2.5, 4, n)
+        slopes = np.linspace(-3, 3, n)
+
+        # x_k = L + S*(6-k)/12, k=0 is the newest lag
+        ramp = (6 - np.arange(13)) / 12
+        amplitudes = 5 * np.abs(self.model.action_space)   # |u_a| in volts
+
+        # 2. E|u| = Σ_a π(a)·|u_a| for each (S, L)
+        expected = np.zeros((len(slopes), len(levels)))    # rows = y, cols = x
+        for i, S in enumerate(slopes):
+            for j, L in enumerate(levels):
+                q = self.model.policy.forward(L + S * ramp)['Q(s, .)']
+                expected[i, j] = boltzmann(q, self.model.cfg.expl_temperature) @ amplitudes
+
+        # 3. plot
+        fig, ax = plt.subplots(figsize=(7, 5))
+        mesh = ax.pcolormesh(levels, slopes, expected, shading='nearest',
+                                cmap='viridis', vmin=0, vmax=5)
+        fig.colorbar(mesh, ax=ax, label='E|u| / V')
+        ax.axhline(0, color='w', linestyle='--', linewidth=1)  # S=0: the policy_curves sweep
+        ax.set_xlabel('Level L (window mean, normalised)')
+        ax.set_ylabel('Slope S (newest - oldest, normalised)')
+        fig.tight_layout()
+        plt.show()
 
 if __name__ == "__main__":
-    plotter = RivestPlotter("Contribution/logs/tensorboard/rivest_env0_30000_seed0_20261214-135723.csv")
-    plotter.training_curves(to_plot='timestep')
+    # plotter = RivestPlotter(tb_path="Contribution/logs/tensorboard/rivest_env0_100000_seed0_20261214-172531.csv")
+    # plotter.training_curves(to_plot='timestep')
+
+    from eval import load_model
+    from Configs.rl_config import RLConfig
+
+    rl_cfg = RLConfig()
+    model, _ = load_model("Contribution/models/rivest_env0_111100_seed0_20261217-160559.npz", rl_cfg)
+    plotter = RivestPlotter(model=model)
+    plotter.load_tb("Contribution/logs/tensorboard/rivest_env0_111100_seed0_20261217-160559.csv")
+    plotter.training_curves()
+    plotter.policy_curves()
+    plotter.policy_heatmap()
