@@ -107,6 +107,7 @@ class RivestAgent:
         logger.info(f"Episode {self.n_episodes}:")
         logger.info(f"{'Time elapsed:':<{w}}{time.time() - start_time:.2f} seconds")
         logger.info(f"{'Actions:':<{w}}" + "\t".join([f"{a*5}: {actions.count(a)}," for a in self.action_space]))
+        print("fix action logging")
         logger.info(f"{'Return:':<{w}}{ep_return:.0f}")
         logger.info(f"{'TD error mean:':<{w}}{td_mean}")
         logger.info(f"{'TD error squared mean:':<{w}}{td_sq_mean}")
@@ -168,7 +169,7 @@ class RivestAgent:
                 num_timesteps += 1
                 episode_length += 1
                 episode_return += reward
-                actions.append(action)
+                actions.append(action[0])
                 episode_deltas.append(delta)
                 episode_h.append(fwd["h"])
                 cum_frac_neurons_saturated += (np.sum(fwd["h"] > 0.95) + np.sum(fwd["h"] < 0.05)) / len(fwd["h"])
