@@ -11,6 +11,7 @@ from aDBS_RL.evaluate_HF_DBS import HFDBS, evaluate_hf_dbs as evaluate_aDBS  # e
 # My imports
 from Configs.env_config import EnvConfig, get_env_eval_params
 from Configs.rl_config import RLConfig
+from Utils.agent_plotter import RivestPlotter
 # from Utils.eval_progress import ProgressModel
 
 logger = logging.getLogger(__name__)
@@ -95,6 +96,34 @@ def log_eval_setup(rl_cfg, env_cfg, path, cfg):
     logger.info(f"{'Total training timesteps:':<{w}}{str(cfg[2])}")
     logger.info("--"*30)
 
+def log_eval_results(env_cfg, rl_cfg,
+                    start_time, end_time,
+                    bbpow_mean, bbpow_std,
+                    e_mean, e_std):
+    w=24
+    logger.info(f"{'Eval Time taken:':<{w}}{end_time - start_time:.2f} seconds")
+    logger.info(f"{'Beta Band power mean:':<{w}}{bbpow_mean:.6f}")
+    logger.info(f"{'Beta Band power std:':<{w}}{bbpow_std:.6f}")
+
+    # Calculate true energy mean and std
+    true_e_mean = e_mean * env_cfg.dbs_action_bounds[1] / rl_cfg.episodes_per_env
+    true_e_std = e_std * env_cfg.dbs_action_bounds[1] / rl_cfg.episodes_per_env
+    logger.info(f"{'Stimulation Energy mean:':<{w}}{true_e_mean:.2f}")
+    logger.info(f"{'Stimulation Energy std:':<{w}}{true_e_std:.2f}")
+    logger.info("--"*30)
+
+    # Compare to DBS-off and HF-DBS baseline
+    baseline_bbpow_mean = rl_cfg.dbs_off_bbpow_mean
+    baseline_e_mean = rl_cfg.hf_dbs_energy_mean
+
+    w=22
+    logger.info(f"{'':<{16}}{'Beta-band power (%)':<{w}}{'Stimulation Energy (%)':<{w}}")
+    logger.info(f"{'DBS-off':<{16}}{'100.0 ± 0.0':<{w}}{'0.0 ± 0.0':<{w}}")
+    logger.info(f"{'HF-DBS':<{16}}{'19.27 ± 1.82':<{w}}{'100.0 ± 0.0':<{w}}")
+    logger.info(f"{'Result':<{16}}"+
+                f"{f'{bbpow_mean/baseline_bbpow_mean*100:.2f} ± {bbpow_std/baseline_bbpow_mean*100:.2f}':<{w}}"+
+                f"{f'{true_e_mean/baseline_e_mean*100:.2f} ± {true_e_std/baseline_e_mean*100:.2f}':<{w}}")
+    logger.info("=="*30)
 
 def main():
     # Setup configs
@@ -122,9 +151,15 @@ def main():
 
     # Evaluating the model
     try:
+        if rl_cfg.recording:
+            from Utils.recording_model import RecordingModel
+            mdl = RecordingModel(model)
+        else:
+            mdl = model
+
         start_time = time.time()
         bbpow_mean, bbpow_std, e_mean, e_std = evaluate_aDBS(
-            model,
+            mdl,
             eval_envs,
             rl_cfg.episodes_per_env)
 
@@ -145,30 +180,19 @@ def main():
     except Exception as e:
         logger.error(f"!!!!! Evaluation failed: {e} !!!!!")
         raise e
-    w=24
-    logger.info(f"{'Eval Time taken:':<{w}}{end_time - start_time:.2f} seconds")
-    logger.info(f"{'Beta Band power mean:':<{w}}{bbpow_mean:.6f}")
-    logger.info(f"{'Beta Band power std:':<{w}}{bbpow_std:.6f}")
 
-    # Calculate true energy mean and std
-    true_e_mean = e_mean * env_cfg.dbs_action_bounds[1] / rl_cfg.episodes_per_env
-    true_e_std = e_std * env_cfg.dbs_action_bounds[1] / rl_cfg.episodes_per_env
-    logger.info(f"{'Stimulation Energy mean:':<{w}}{true_e_mean:.2f}")
-    logger.info(f"{'Stimulation Energy std:':<{w}}{true_e_std:.2f}")
-    logger.info("--"*30)
+    log_eval_results(env_cfg, rl_cfg,
+                     start_time, end_time,
+                     bbpow_mean, bbpow_std,
+                     e_mean, e_std)
 
-    # Compare to DBS-off and HF-DBS baseline
-    baseline_bbpow_mean = rl_cfg.dbs_off_bbpow_mean
-    baseline_e_mean = rl_cfg.hf_dbs_energy_mean
+    plotter = RivestPlotter(model=model)
+    plotter.policy_curves()
+    if rl_cfg.recording:
+        plotter.policy_heatmap(observations=mdl.get_observations())
+    else:
+        plotter.policy_heatmap()
 
-    w=22
-    logger.info(f"{'':<{16}}{'Beta-band power (%)':<{w}}{'Stimulation Energy (%)':<{w}}")
-    logger.info(f"{'DBS-off':<{16}}{'100.0 ± 0.0':<{w}}{'0.0 ± 0.0':<{w}}")
-    logger.info(f"{'HF-DBS':<{16}}{'19.27 ± 1.82':<{w}}{'100.0 ± 0.0':<{w}}")
-    logger.info(f"{'Result':<{16}}"+
-                f"{f'{bbpow_mean/baseline_bbpow_mean*100:.2f} ± {bbpow_std/baseline_bbpow_mean*100:.2f}':<{w}}"+
-                f"{f'{true_e_mean/baseline_e_mean*100:.2f} ± {true_e_std/baseline_e_mean*100:.2f}':<{w}}")
-    logger.info("=="*30)
 
 
 

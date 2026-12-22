@@ -152,10 +152,28 @@ class RivestPlotter:
         plt.tight_layout()
         plt.show()
 
-    def policy_heatmap(self, n=101):
+    def _overlay_visits(self, ax, observations, ramp,
+                        levels, slopes, bins=40):
+        L = observations.mean(axis=1)
+        S = observations @ ramp / (ramp @ ramp)     # least-squares slope
+        counts, L_edges, S_edges = np.histogram2d(
+            L, S, bins=bins, range=[[levels[0], levels[-1]], [slopes[0], slopes[-1]]])
+        print(f"{1 - counts.sum() / len(L):.1%} of visited states fall outside the plot")
+
+        # count thresholds whose bins hold 50/90/99% of the plotted visits
+        sorted_counts = np.sort(counts.ravel())[::-1]
+        mass = np.cumsum(sorted_counts) / counts.sum()
+        labels = {sorted_counts[np.searchsorted(mass, p)]: f'{p:.0%}' for p in (0.99, 0.9, 0.5)}
+
+        contours = ax.contour((L_edges[:-1] + L_edges[1:]) / 2,
+                                (S_edges[:-1] + S_edges[1:]) / 2,
+                                counts.T, levels=sorted(labels), colors='w', linewidths=1)
+        ax.clabel(contours, fmt=labels, fontsize=8)
+
+    def policy_heatmap(self, n=101, observations=None):
         # 1. grid of levels and slopes (normalised units, like the observations)
         levels = np.linspace(-2.5, 4, n)
-        slopes = np.linspace(-3, 3, n)
+        slopes = np.linspace(-4, 4, n)
 
         # x_k = L + S*(6-k)/12, k=0 is the newest lag
         ramp = (6 - np.arange(13)) / 12
@@ -174,6 +192,10 @@ class RivestPlotter:
                                 cmap='viridis', vmin=0, vmax=5)
         fig.colorbar(mesh, ax=ax, label='E|u| / V')
         ax.axhline(0, color='w', linestyle='--', linewidth=1)  # S=0: the policy_curves sweep
+
+        if observations is not None:
+            self._overlay_visits(ax, observations, ramp, levels, slopes)
+
         ax.set_xlabel('Level L (window mean, normalised)')
         ax.set_ylabel('Slope S (newest - oldest, normalised)')
         fig.tight_layout()
@@ -188,8 +210,8 @@ if __name__ == "__main__":
 
     rl_cfg = RLConfig()
     model, _ = load_model("Contribution/models/rivest_env0_111100_seed0_20261217-160559.npz", rl_cfg)
-    plotter = RivestPlotter(model=model)
-    plotter.load_tb("Contribution/logs/tensorboard/rivest_env0_111100_seed0_20261217-160559.csv")
+    plotter = RivestPlotter(model=model,
+                            tb_path="Contribution/logs/tensorboard/rivest_env0_111100_seed0_20261217-160559.csv")
     plotter.training_curves()
     plotter.policy_curves()
     plotter.policy_heatmap()

@@ -25,6 +25,7 @@ class RLConfig:
     n_eval_envs:        int   = 5
     episodes_per_env:   int   = 2
     paper_eval_seed:    int   = 228                     # The paper uses this seed
+    recording:          bool  = True
 
     # ----------------------------------------------------------------------
     # Baseline params
