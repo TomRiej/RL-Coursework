@@ -25,7 +25,7 @@ class EnvConfig:
     bbpow_mean:                float      = 0.003105
     bbpow_threshold:           float      = 0.5 * bbpow_mean
     beta_band:                 list       = default([12.5, 21])
-    reward_weights:            list       = default([8_000, 1])
+    reward_weights:            list       = default([8_000, 7])
 
 
     # ----------------------------------------------------------------------
