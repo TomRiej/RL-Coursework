@@ -31,6 +31,7 @@ def parse_args():
     # Read the command line arguments
     parser = argparse.ArgumentParser()
     parser.add_argument("--path", type=str, help="path to model to evaluate")
+    parser.add_argument("--model", type=str, help="'hf-dbs' for hf-dbs with rl_cfg amplitude")
     parser.add_argument("--n_eval_envs", type=int, help="number of evaluation environments")
     return parser.parse_args()
 
@@ -47,19 +48,21 @@ def make_eval_envs(n, seed, encoder="") -> tuple[list[SpatialKuramoto], list[Env
         envs = [BetaEnvelopeEncoder(env, cfg) for env, cfg in zip(envs, env_cfgs)]
     return envs, env_cfgs
 
-def load_model(path, rl_cfg):
+def load_model(path, model, rl_cfg):
     if path is None:
-        raise ValueError("Model path is not provided")
-
-    # My trainer has a certain naming convention for saved models
-    # If the naming convention is not followed, we can't infer information
-    inferred_cfg = path.split("/")[-1].split("_")
-    if len(inferred_cfg) != 5:
-        print("Inferred model parameters are not valid, guessing SAC")
-        model_name = "sac"  # we guess it's SAC
+        model_name = model
         inferred_cfg = ["Unknown"] * 5
+        print(f"using model name: {model_name}")
     else:
-        model_name = inferred_cfg[0]
+        # My trainer has a certain naming convention for saved models
+        # If the naming convention is not followed, we can't infer information
+        inferred_cfg = path.split("/")[-1].split("_")
+        if len(inferred_cfg) != 5:
+            print("Inferred model parameters are not valid, guessing SAC")
+            model_name = "sac"  # we guess it's SAC
+            inferred_cfg = ["Unknown"] * 5
+        else:
+            model_name = inferred_cfg[0]
 
     if model_name.lower() == "hf-dbs":
         print("Loading baseline HF-DBS model...")
@@ -74,6 +77,11 @@ def load_model(path, rl_cfg):
         print("Loading Rivest model...")
         from Contribution.src.Rivest2004.RivestAgent import RivestAgent
         return RivestAgent.load(path), inferred_cfg
+
+    elif model_name.lower() == "threshold":
+        print("Loading threshold model...")
+        from Utils.threshold_model import ThresholdModel
+        return ThresholdModel(path), inferred_cfg
 
     else:
         raise ValueError(f"Unknown model name: {model_name}")
@@ -135,7 +143,7 @@ def main():
 
 
     # Load the model
-    model, inferred_cfg = load_model(args.path, rl_cfg)
+    model, inferred_cfg = load_model(args.path, args.model, rl_cfg)
 
     # Initialize evaluation environments
     eval_envs, env_cfgs = make_eval_envs(
@@ -185,6 +193,8 @@ def main():
                      start_time, end_time,
                      bbpow_mean, bbpow_std,
                      e_mean, e_std)
+
+    # print(f"{'Actions:':<{12}}" + "\t".join([f"{a*5}: {model.actions.count([a])}," for a in [0, -0.5]]))
 
     plotter = RivestPlotter(model=model)
     plotter.policy_curves()
