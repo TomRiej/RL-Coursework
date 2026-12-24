@@ -15,7 +15,7 @@ class RLConfig:
     # ----------------------------------------------------------------------
     # Training params
     # ----------------------------------------------------------------------
-    total_timesteps:    int   = 2_400_000
+    total_timesteps:    int   = 1_111_000
     encoder:            str   = "beta_envelope"
     reward_fn:          str   = "my_bbpow_th"   # bbpow_action or temp_const_action or bbpow_threth_action or my_bbpow_th
 
@@ -30,7 +30,7 @@ class RLConfig:
     # ----------------------------------------------------------------------
     # Baseline params
     # ----------------------------------------------------------------------
-    hf_dbs_amplitude:   float = 1.0                     # [-1,1] scaled to dbs action bounds: i.e. 1.0 = 5.0 V
+    hf_dbs_amplitude:   float = -0.5                     # [-1,1] scaled to dbs action bounds: i.e. 1.0 = 5.0 V
     dbs_off_bbpow_mean: float = 0.012533075525314654    # DBS-off beta band power mean [units]
     dbs_off_bbpow_std:  float = 0.0028098064659881823   # DBS-off beta band power std
     hf_dbs_energy_mean: float = 5555.00                 # HF-DBS stimulation energy mean
@@ -57,7 +57,7 @@ class RivestConfig(RLConfig):
     gamma:              float = 0.99
     r_avg_rate:         float = 0.001
     action_space:       tuple = (-1.0, -0.5, 0.0, 0.5, 1.0)  # possible actions - discretised, should be scaled to [-1, 1], in env *5 -> [-5, 5]
-    log_steps_max:      int  = 9999999
+    log_steps_max:      int  = 0
 
     # Exploration
     exploration_type:   str  = "boltzmann"             # "optimistic" or "boltzmann"
