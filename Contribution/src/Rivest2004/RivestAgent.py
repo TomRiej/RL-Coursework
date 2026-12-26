@@ -90,6 +90,7 @@ class RivestAgent:
         f_prime = np.mean(h * (1-h))
         cos_sim = self._cortex_similarity()
         frac_sat = float(n_sat/ep_len)
+        entropy = np.mean(entropy)
 
         # Write to tensorboard
         self.writer.writerow([self.n_episodes, n_time, float(ep_return),
@@ -143,6 +144,7 @@ class RivestAgent:
         cum_frac_neurons_saturated = 0.0
         episode_deltas = []
         episode_h = []
+        episode_entropy = []
         actions = []
 
         # Training loop
@@ -172,7 +174,7 @@ class RivestAgent:
                 episode_deltas.append(delta)
                 episode_h.append(fwd["h"])
                 cum_frac_neurons_saturated += (np.sum(fwd["h"] > 0.95) + np.sum(fwd["h"] < 0.05)) / len(fwd["h"])
-                entropy = self.policy.get_entropy(fwd["Q(s, .)"])
+                episode_entropy.append(self.policy.get_entropy(fwd["Q(s, .)"]))
 
                 pbar.update(1)
 
@@ -184,12 +186,12 @@ class RivestAgent:
                 if not done and num_timesteps <= self.cfg.log_steps_max:
                     self._calc_and_write_metrics(num_timesteps, episode_return, episode_deltas,
                                             episode_h, episode_length, cum_frac_neurons_saturated,
-                                            start_time, actions, entropy, between_eps=True)
+                                            start_time, actions, episode_entropy, between_eps=True)
                 if done:
                     # write metrics to tensorboard and log
                     self._calc_and_write_metrics(num_timesteps, episode_return, episode_deltas,
                                             episode_h, episode_length, cum_frac_neurons_saturated,
-                                            start_time, actions, entropy)
+                                            start_time, actions, episode_entropy)
                     self.n_episodes += 1
 
                     # Plot the actions over time in the episode:
