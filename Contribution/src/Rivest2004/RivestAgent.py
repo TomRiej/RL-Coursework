@@ -73,7 +73,7 @@ class RivestAgent:
         self.writer.writerow(["episode", "timestep", "ep_return", "ep_length",
                              "td_err_mean", "td_error_sq_mean", "wall_time",
                              "mean_cos", "mean_abs_cos", "max_cos",
-                             "h_mean", "f_prime", "frac_sat"])
+                             "h_mean", "f_prime", "frac_sat", "entropy"])
 
     def _setup_logging(self, file_name):
         logging.basicConfig(filename=self.cfg.log_dir + "train/" + file_name + ".log",
@@ -82,7 +82,7 @@ class RivestAgent:
 
     def _calc_and_write_metrics(self, n_time, ep_return, ep_deltas,
                                 ep_h, ep_len, n_sat, start_time, actions,
-                                between_eps=False):
+                                entropy, between_eps=False):
         # calculate metrics
         td_sq_mean = float(np.mean(np.square(ep_deltas)))
         td_mean = float(np.mean(ep_deltas))
@@ -95,7 +95,7 @@ class RivestAgent:
         self.writer.writerow([self.n_episodes, n_time, float(ep_return),
                                          ep_len, td_mean, td_sq_mean, time.time() - start_time,
                                          cos_sim["mean_cos"], cos_sim["mean_abs_cos"], cos_sim["max_cos"],
-                                         h.mean(), f_prime, frac_sat])
+                                         h.mean(), f_prime, frac_sat, entropy])
         self.tb_file.flush()
 
         # write to log
@@ -172,6 +172,8 @@ class RivestAgent:
                 episode_deltas.append(delta)
                 episode_h.append(fwd["h"])
                 cum_frac_neurons_saturated += (np.sum(fwd["h"] > 0.95) + np.sum(fwd["h"] < 0.05)) / len(fwd["h"])
+                entropy = self.policy.get_entropy(fwd["Q(s, .)"])
+
                 pbar.update(1)
 
 
@@ -182,12 +184,12 @@ class RivestAgent:
                 if not done and num_timesteps <= self.cfg.log_steps_max:
                     self._calc_and_write_metrics(num_timesteps, episode_return, episode_deltas,
                                             episode_h, episode_length, cum_frac_neurons_saturated,
-                                            start_time, actions, between_eps=True)
+                                            start_time, actions, entropy, between_eps=True)
                 if done:
                     # write metrics to tensorboard and log
                     self._calc_and_write_metrics(num_timesteps, episode_return, episode_deltas,
                                             episode_h, episode_length, cum_frac_neurons_saturated,
-                                            start_time, actions)
+                                            start_time, actions, entropy)
                     self.n_episodes += 1
 
                     # Plot the actions over time in the episode:

@@ -370,6 +370,10 @@ class RivestPolicy:
         self.update_critic(td_error, fwd_t["z"], fwd_tp1["z"])
         return td_error
 
+    def get_entropy(self, q):
+        pi = self._softmax(q)
+        return -np.sum(pi * np.log(pi + 1e-12)) # small epsilon to avoid log(0)
+
     def get_policy(self):
         """Returns a dictionary of the policy weights for .predict() call.
         Other information is unneeded and ommitted,

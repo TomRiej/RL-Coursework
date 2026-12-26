@@ -93,6 +93,16 @@ class RivestPlotter:
         ax.axhline(y=0, color='r', linestyle='--', label='Cortex died')
         ax.legend()
 
+    def _plot_entropy(self, ax, to_plot):
+        ax.plot(self.data[to_plot],
+                self.data['entropy'])
+        print(self.data['entropy'])
+        ax.set_title(f'entropy over {to_plot}s')
+        ax.set_xlabel(f'{to_plot}')
+        ax.set_ylabel('entropy')
+        ax.axhline(y=0, color='r', linestyle='--', label='No exploration')
+        ax.legend()
+
     def training_curves(self, to_plot='timestep'):
         fig, axes = plt.subplots(3, 2, figsize=(10, 8))
         axes = axes.flatten()
@@ -103,6 +113,7 @@ class RivestPlotter:
         self._plot_mean_cos(axes[2], to_plot)
         self._plot_h_mean(axes[3], to_plot)
         self._plot_f_prime(axes[4], to_plot)
+        self._plot_entropy(axes[5], to_plot)
 
         for ax in axes:
             ax.grid(True, linestyle='--')
@@ -209,9 +220,10 @@ if __name__ == "__main__":
     from Configs.rl_config import RLConfig
 
     rl_cfg = RLConfig()
-    model, _ = load_model("Contribution/models/rivest_env0_111100_seed0_20261217-160559.npz", rl_cfg)
-    plotter = RivestPlotter(model=model,
-                            tb_path="Contribution/logs/tensorboard/rivest_env0_111100_seed0_20261217-160559.csv")
-    plotter.training_curves()
-    plotter.policy_curves()
-    plotter.policy_heatmap()
+    # model, _ = load_model("Contribution/models/rivest_env0_555500_seed0_20261222-201518.npz", rl_cfg)
+    plotter = RivestPlotter(tb_path="Contribution/logs/tensorboard/rivest_env0_777700_seed3_20261225-055826.csv")
+    plotter2 = RivestPlotter(tb_path="Contribution/logs/tensorboard/rivest_env0_777700_seed4_20261225-055833.csv")
+    plotter.training_curves(to_plot='episode')
+    plotter2.training_curves(to_plot='episode')
+    # plotter.policy_curves()
+    # plotter.policy_heatmap()
